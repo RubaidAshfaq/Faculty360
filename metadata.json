@@ -1,0 +1,6 @@
+{
+  "name": "ASCO Portal",
+  "description": "Amity School of Communication Faculty Academic Activity Portal for logging activities, attaching evidence, and reviewing monthly submissions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
