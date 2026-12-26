@@ -3,7 +3,7 @@
 
   const STORAGE_KEYS = {
     session: "faap_session_v2",
-    activities: "faap_activities_v2",
+    activities: "faap_activities_v3",
   };
 
   const state = {
@@ -11,8 +11,11 @@
     activities: loadActivities(),
     loginRole: "faculty",
     loginFacultyId: "ASCO-02",
+    pendingCategoryAfterLogin: null,
     activeTab: null,
     selectedMonth: "All Months",
+    selectedCategory: "ALL",
+    adminCategory: "ALL",
     facultyStatusFilter: "ALL",
     facultySearch: "",
     adminStatusFilter: "PENDING",
@@ -20,6 +23,7 @@
     directorySearch: "",
     directoryDesignation: "All",
     editingId: null,
+    formCategoryId: ACTIVITY_CATEGORIES[0].id,
     formEvidenceDataUrl: null,
     formEvidenceLabel: "",
   };
@@ -126,16 +130,204 @@
     }, 2600);
   }
 
-  /* ---------------- LOGIN ---------------- */
+  /* =========================================================
+     DYNAMIC CREATIVE LOADING PAGE
+     ========================================================= */
+  let loaderRaf = null;
+  let loaderProgressTimer = null;
+
+  function stopLoaderEffects() {
+    if (loaderRaf) {
+      cancelAnimationFrame(loaderRaf);
+      loaderRaf = null;
+    }
+    if (loaderProgressTimer) {
+      clearInterval(loaderProgressTimer);
+      loaderProgressTimer = null;
+    }
+  }
+
+  function startLoaderCanvas() {
+    const canvas = el("loaderCanvas");
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const resize = () => {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    };
+    resize();
+
+    const palette = ["#66B2FF", "#A5A4F3", "#5EEAD4", "#7DD3FC"];
+    const nodes = Array.from({ length: reduced ? 16 : 38 }, (_, i) => ({
+      x: Math.random() * canvas.width,
+      y: Math.random() * canvas.height,
+      vx: (Math.random() - 0.5) * 0.45,
+      vy: (Math.random() - 0.5) * 0.45,
+      r: 1.5 + Math.random() * 2,
+      color: palette[i % palette.length],
+    }));
+
+    const draw = () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (let i = 0; i < nodes.length; i++) {
+        const a = nodes[i];
+        a.x += a.vx;
+        a.y += a.vy;
+        if (a.x < 0 || a.x > canvas.width) a.vx *= -1;
+        if (a.y < 0 || a.y > canvas.height) a.vy *= -1;
+
+        ctx.beginPath();
+        ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2);
+        ctx.fillStyle = a.color;
+        ctx.fill();
+
+        for (let j = i + 1; j < nodes.length; j++) {
+          const b = nodes[j];
+          const dist = Math.hypot(a.x - b.x, a.y - b.y);
+          if (dist < 130) {
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.strokeStyle = `rgba(102, 178, 255, ${(1 - dist / 130) * 0.16})`;
+            ctx.lineWidth = 1;
+            ctx.stroke();
+          }
+        }
+      }
+      if (!reduced) {
+        loaderRaf = requestAnimationFrame(draw);
+      }
+    };
+    draw();
+  }
+
+  function finishSplashLoader() {
+    const splash = el("splashLoader");
+    if (!splash || splash.hidden) return;
+    stopLoaderEffects();
+    splash.classList.add("is-leaving");
+    setTimeout(() => {
+      splash.hidden = true;
+      splash.classList.remove("is-leaving");
+    }, 420);
+  }
+
+  function runSplashLoader(durationMs = 2100) {
+    const splash = el("splashLoader");
+    const matrix = el("loaderTileMatrix");
+    const bar = el("loaderProgressBar");
+    const pct = el("loaderPercent");
+    const statusText = el("loaderStatusText");
+    const trackLabel = el("loaderTrackLabel");
+    if (!splash || !matrix) return;
+
+    stopLoaderEffects();
+    splash.hidden = false;
+    splash.classList.remove("is-leaving");
+
+    matrix.innerHTML = ACTIVITY_CATEGORIES.map(
+      (cat, idx) =>
+        `<div class="matrix-tile" data-matrix-idx="${idx}" style="--tile-color:${esc(cat.color)};" title="${esc(cat.label)}">
+           <span class="material-symbols-outlined">${esc(cat.icon)}</span>
+         </div>`,
+    ).join("");
+
+    const messages = [
+      "Initializing dark tile workspace…",
+      "Loading 26 official ASCO Noida faculty profiles…",
+      "Syncing 12 academic reporting tabs…",
+      "Ready — opening ASCO Portal.",
+    ];
+
+    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const total = reduced ? 320 : durationMs;
+    const started = performance.now();
+    startLoaderCanvas();
+
+    const tick = () => {
+      const elapsed = performance.now() - started;
+      const ratio = Math.min(1, elapsed / total);
+      const percent = Math.round(ratio * 100);
+      bar.style.width = `${percent}%`;
+      pct.textContent = `${percent}%`;
+
+      const litCount = Math.floor(ratio * ACTIVITY_CATEGORIES.length);
+      matrix.querySelectorAll(".matrix-tile").forEach((tile, idx) => {
+        tile.classList.toggle("lit", idx < litCount || ratio >= 1);
+      });
+
+      const msgIdx = Math.min(messages.length - 1, Math.floor(ratio * messages.length));
+      statusText.textContent = messages[msgIdx];
+      trackLabel.textContent = `${Math.min(ACTIVITY_CATEGORIES.length, litCount)}/12 tracks · ${FACULTY_DIRECTORY.length} faculty`;
+
+      if (ratio >= 1) {
+        clearInterval(loaderProgressTimer);
+        loaderProgressTimer = null;
+        setTimeout(finishSplashLoader, reduced ? 80 : 260);
+      }
+    };
+
+    tick();
+    loaderProgressTimer = setInterval(tick, 45);
+  }
+
+  /* =========================================================
+     BENTO LOGIN VIEW
+     ========================================================= */
   function hydrateQuickFillPhotos() {
     const fMember = getFacultyById("ASCO-02");
     const aMember = getFacultyById("ASCO-01");
-    if (fMember) {
-      el("quickFacultyAvatar").outerHTML = renderAvatarHtml(fMember.name, fMember.color, fMember.photoUrl, "sm");
+    const fNode = el("quickFacultyAvatar");
+    const aNode = el("quickAdminAvatar");
+    if (fMember && fNode) {
+      fNode.outerHTML = renderAvatarHtml(fMember.name, fMember.color, fMember.photoUrl, "sm");
     }
-    if (aMember) {
-      el("quickAdminAvatar").outerHTML = renderAvatarHtml(aMember.name, aMember.color, aMember.photoUrl, "sm");
+    if (aMember && aNode) {
+      aNode.outerHTML = renderAvatarHtml(aMember.name, aMember.color, aMember.photoUrl, "sm");
     }
+    hydratePhotoFallbacks(el("loginView"));
+  }
+
+  function hydrateLoginBento() {
+    el("loginFacultyCount").textContent = String(FACULTY_DIRECTORY.length);
+    el("loginTrackCount").textContent = String(ACTIVITY_CATEGORIES.length);
+    el("loginLogCount").textContent = String(state.activities.length);
+
+    // 8 featured faculty portrait tiles + "+18" tile
+    const featuredIds = ["ASCO-01", "ASCO-02", "ASCO-03", "ASCO-04", "ASCO-06", "ASCO-08", "ASCO-09", "ASCO-14"];
+    const featured = featuredIds.map((id) => getFacultyById(id)).filter(Boolean);
+    const remaining = Math.max(0, FACULTY_DIRECTORY.length - featured.length);
+    el("loginPortraitMosaic").innerHTML =
+      featured
+        .map(
+          (m) => `
+          <button type="button" class="mosaic-avatar-btn" data-quick-member="${esc(m.id)}" title="${esc(m.name)} (${esc(m.id)})" style="border-color:${esc(m.color)}66;">
+            <img src="${esc(m.photoUrl)}" alt="${esc(m.name)}" referrerpolicy="no-referrer" loading="lazy" data-fallback-initials="${esc(getInitials(m.name))}">
+          </button>`,
+        )
+        .join("") +
+      `<button type="button" class="mosaic-avatar-btn mosaic-more-btn" id="mosaicMoreBtn" title="Browse all ${FACULTY_DIRECTORY.length} faculty tiles">+${remaining}</button>`;
+
+    el("mosaicMoreBtn")?.addEventListener("click", openLoginDirectoryModal);
+
+    // 12 activity reporting track preview tiles
+    el("loginTrackGrid").innerHTML = ACTIVITY_CATEGORIES.map((cat) => {
+      const count = state.activities.filter((a) => a.categoryId === cat.id).length;
+      return `
+        <button type="button" class="track-mini-tile" data-preview-track="${esc(cat.id)}" style="--tile-color:${esc(cat.color)};">
+          <div class="track-mini-icon" style="background:${esc(cat.color)}22;color:${esc(cat.color)};">
+            <span class="material-symbols-outlined">${esc(cat.icon)}</span>
+          </div>
+          <div class="track-mini-copy">
+            <div class="track-mini-name">${esc(cat.label)}</div>
+            <div class="track-mini-count font-mono">${count} log${count === 1 ? "" : "s"}</div>
+          </div>
+        </button>`;
+    }).join("");
+
     hydratePhotoFallbacks(el("loginView"));
   }
 
@@ -202,7 +394,21 @@
     };
     saveJson(STORAGE_KEYS.session, state.session);
     state.selectedMonth = "All Months";
-    state.activeTab = state.session.role === "admin" ? "admin_home" : "faculty_home";
+    if (state.pendingCategoryAfterLogin) {
+      if (state.session.role === "admin") {
+        state.adminCategory = state.pendingCategoryAfterLogin;
+        state.adminStatusFilter = "ALL";
+        state.activeTab = "admin_reviews";
+      } else {
+        state.selectedCategory = state.pendingCategoryAfterLogin;
+        state.activeTab = "faculty_home";
+      }
+      state.pendingCategoryAfterLogin = null;
+    } else {
+      state.selectedCategory = "ALL";
+      state.adminCategory = "ALL";
+      state.activeTab = state.session.role === "admin" ? "admin_home" : "faculty_home";
+    }
     renderApp();
   }
 
@@ -210,10 +416,13 @@
     state.session = null;
     state.editingId = null;
     localStorage.removeItem(STORAGE_KEYS.session);
+    hydrateLoginBento();
     renderApp();
   }
 
-  /* ---------------- MODAL ---------------- */
+  /* =========================================================
+     MODAL & FACULTY PHOTO TILES
+     ========================================================= */
   function openModal(html) {
     el("modalPanel").innerHTML = html;
     el("modalRoot").hidden = false;
@@ -280,7 +489,9 @@
     });
   }
 
-  /* ---------------- NAV ---------------- */
+  /* =========================================================
+     NAVIGATION
+     ========================================================= */
   function getTabs() {
     if (state.session.role === "admin") {
       const pending = state.activities.filter((a) => a.status === "PENDING").length;
@@ -325,7 +536,9 @@
       .join("");
   }
 
-  /* ---------------- RENDER HELPERS ---------------- */
+  /* =========================================================
+     SHARED TILE RENDERERS
+     ========================================================= */
   function renderMonthChips() {
     return `<div class="chip-row">${ACADEMIC_MONTHS.map(
       (m) =>
@@ -347,6 +560,87 @@
       </div>`;
   }
 
+  function renderCategoryTabsPanel(scopedActivities, activeCategoryId, attrName, options = {}) {
+    const counts = ACTIVITY_CATEGORIES.map((c) => ({
+      cat: c,
+      count: scopedActivities.filter((a) => a.categoryId === c.id).length,
+    }));
+    const maxCount = Math.max(1, ...counts.map((x) => x.count));
+    const heading = options.heading || "Activity Reporting Tabs (12)";
+    const subtitle = options.subtitle || "Select any tab tile to filter the grid below.";
+    const showAll = options.showAll !== false;
+    const showQuickLog = Boolean(options.showQuickLog);
+
+    return `
+      <section class="apple-tile tabs-panel">
+        <div class="section-header">
+          <div>
+            <h3>${esc(heading)}</h3>
+            <p class="tile-caption">${esc(subtitle)}</p>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            ${activeCategoryId !== "ALL" && showAll ? `<button type="button" class="btn btn-ghost" style="font-size:12px;" ${attrName}="ALL">Show all</button>` : ""}
+            ${showQuickLog && activeCategoryId !== "ALL" ? `<button type="button" class="btn btn-primary" style="min-height:36px;padding:6px 12px;font-size:12px;" data-log-in-category="${esc(activeCategoryId)}"><span class="material-symbols-outlined" style="font-size:15px;">add</span>Log in this tab</button>` : ""}
+          </div>
+        </div>
+        <div class="tabs-grid-12">
+          ${
+            showAll
+              ? `<button type="button" class="tab-tile ${activeCategoryId === "ALL" ? "active" : ""}" ${attrName}="ALL" style="--tile-color:#66B2FF;">
+                   <div class="tab-tile-top">
+                     <div class="tab-tile-icon" style="background:rgba(102,178,255,0.18);color:#66B2FF;">
+                       <span class="material-symbols-outlined">grid_view</span>
+                     </div>
+                     <span class="tab-tile-count" style="color:#66B2FF;">${scopedActivities.length}</span>
+                   </div>
+                   <div class="tab-tile-label">All 12 Tabs</div>
+                   <div class="bar-track"><div class="bar-fill" style="width:100%;background:#66B2FF;"></div></div>
+                 </button>`
+              : ""
+          }
+          ${counts
+            .map(
+              ({ cat, count }) => `
+              <button type="button" class="tab-tile ${activeCategoryId === cat.id ? "active" : ""}" ${attrName}="${esc(cat.id)}" style="--tile-color:${esc(cat.color)};">
+                <div class="tab-tile-top">
+                  <div class="tab-tile-icon" style="background:${esc(cat.color)}22;color:${esc(cat.color)};">
+                    <span class="material-symbols-outlined">${esc(cat.icon)}</span>
+                  </div>
+                  <span class="tab-tile-count" style="color:${count > 0 ? esc(cat.color) : "var(--outline)"};">${count}</span>
+                </div>
+                <div class="tab-tile-label">${esc(cat.label)}</div>
+                <div class="bar-track"><div class="bar-fill" style="width:${count ? Math.max(12, (count / maxCount) * 100) : 0}%;background:${esc(cat.color)};"></div></div>
+              </button>`,
+            )
+            .join("")}
+        </div>
+      </section>`;
+  }
+
+  function renderGuestInfoGrid(rec) {
+    if (rec.categoryId !== "INDUSTRY_GUEST_MONTH") return "";
+    if (!rec.guestName && !rec.guestAffiliation && !rec.eventOrClass && !rec.guestDate) return "";
+    return `
+      <div class="guest-info-grid">
+        <div class="guest-info-cell">
+          <span>Guest Name</span>
+          <span title="${esc(rec.guestName || "—")}">${esc(rec.guestName || "—")}</span>
+        </div>
+        <div class="guest-info-cell">
+          <span>Affiliation</span>
+          <span title="${esc(rec.guestAffiliation || "—")}">${esc(rec.guestAffiliation || "—")}</span>
+        </div>
+        <div class="guest-info-cell">
+          <span>Event / Class</span>
+          <span title="${esc(rec.eventOrClass || "—")}">${esc(rec.eventOrClass || "—")}</span>
+        </div>
+        <div class="guest-info-cell">
+          <span>Visit Date</span>
+          <span class="font-mono">${esc(rec.guestDate || rec.activityDate || "—")}</span>
+        </div>
+      </div>`;
+  }
+
   function renderActivityTile(rec, showFaculty, showQuickApprove) {
     const cat = getCategory(rec.categoryId);
     const hasRemarks = rec.adminRemarks && rec.adminRemarks.trim().length > 0;
@@ -361,7 +655,7 @@
               <span class="material-symbols-outlined" style="font-size:19px;" aria-hidden="true">${cat.icon}</span>
             </div>
             <div style="min-width:0;">
-              <div style="font-size:11px;font-weight:600;color:${cat.color};">${esc(cat.label)}</div>
+              <div style="font-size:11px;font-weight:600;color:${cat.color};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px;" title="${esc(cat.label)}">${esc(cat.shortLabel)}</div>
               <div class="font-mono" style="font-size:11px;color:var(--on-surface-variant);">${esc(rec.activityDate)}</div>
             </div>
           </div>
@@ -369,6 +663,7 @@
         </div>
         <h4 class="activity-title">${esc(rec.title)}</h4>
         <p class="activity-venue">${esc(rec.venueOrJournal)}</p>
+        ${renderGuestInfoGrid(rec)}
         ${
           showFaculty
             ? `<div style="display:flex;align-items:center;gap:8px;font-size:12px;">
@@ -412,29 +707,25 @@
         <div style="width:52px;height:52px;border-radius:12px;background:var(--primary-container);color:var(--primary);display:flex;align-items:center;justify-content:center;">
           <span class="material-symbols-outlined" style="font-size:26px;">description</span>
         </div>
-        <h4 style="margin:4px 0 0;font-size:16px;">No entries found</h4>
+        <h4 style="margin:4px 0 0;font-size:16px;">No tiles in this tab yet</h4>
         <p style="margin:0;font-size:13px;color:var(--on-surface-variant);max-width:360px;">${esc(message)}</p>
       </div>`;
   }
 
-  /* ---------------- VIEWS ---------------- */
+  /* =========================================================
+     WORKSPACE VIEWS
+     ========================================================= */
   function renderFacultyHome() {
     const s = state.session;
     const fac = getFacultyById(s.facultyId);
     const mine = state.activities.filter(
       (a) => a.facultyId === s.facultyId && (state.selectedMonth === "All Months" || a.academicMonth === state.selectedMonth),
     );
+    const filtered = state.selectedCategory === "ALL" ? mine : mine.filter((a) => a.categoryId === state.selectedCategory);
     const approved = mine.filter((a) => a.status === "APPROVED").length;
     const pending = mine.filter((a) => a.status === "PENDING").length;
     const revisions = mine.filter((a) => a.status === "NEEDS_REVISION").length;
-
-    const catCounts = ACTIVITY_CATEGORIES.map((c) => ({
-      cat: c,
-      count: mine.filter((a) => a.categoryId === c.id).length,
-    }))
-      .filter((x) => x.count > 0)
-      .sort((a, b) => b.count - a.count);
-    const maxCat = Math.max(1, ...catCounts.map((c) => c.count));
+    const activeCatLabel = state.selectedCategory === "ALL" ? "Recent Activity Tiles" : getCategory(state.selectedCategory).label;
 
     return `
       <section class="hero-banner">
@@ -460,36 +751,23 @@
         ${renderKpi("Needs Revision", revisions, revisions > 0 ? "Action requested" : "All clear", "warning", revisions > 0 ? "#FCA5A5" : "#7DD3FC")}
       </div>
 
-      ${
-        catCounts.length
-          ? `<section class="apple-tile section-card">
-               <div class="section-header"><h3>Category Tiles</h3></div>
-               <div class="category-tiles-grid">
-                 ${catCounts
-                   .map(
-                     ({ cat, count }) => `
-                     <div class="category-tile">
-                       <div style="display:flex;align-items:center;justify-content:space-between;">
-                         <span class="material-symbols-outlined" style="color:${cat.color};font-size:20px;">${cat.icon}</span>
-                         <span class="font-mono" style="font-size:18px;font-weight:600;color:${cat.color};">${count}</span>
-                       </div>
-                       <div style="font-size:12px;font-weight:500;">${esc(cat.label)}</div>
-                       <div class="bar-track"><div class="bar-fill" style="width:${(count / maxCat) * 100}%;background:${cat.color};"></div></div>
-                     </div>`,
-                   )
-                   .join("")}
-               </div>
-             </section>`
-          : ""
-      }
+      ${renderCategoryTabsPanel(mine, state.selectedCategory, "data-fcat", {
+        heading: "Your 12 Activity Reporting Tabs",
+        subtitle: "Click any tile to filter your submissions or log directly inside that tab.",
+        showQuickLog: true,
+      })}
 
       <div class="section-header">
-        <h3 style="margin:0;">Recent Activity Tiles</h3>
-        <button class="btn btn-ghost" type="button" data-nav="faculty_submissions">View All <span class="material-symbols-outlined" style="font-size:16px;">arrow_forward</span></button>
+        <h3 style="margin:0;">${esc(activeCatLabel)} <span class="pill pill-neutral font-mono" style="margin-left:6px;">${filtered.length}</span></h3>
+        <button class="btn btn-ghost" type="button" data-nav="faculty_submissions">Open Submissions <span class="material-symbols-outlined" style="font-size:16px;">arrow_forward</span></button>
       </div>
 
       <div class="tiles-grid">
-        ${mine.length ? mine.slice(0, 6).map((r) => renderActivityTile(r, false, false)).join("") : renderEmpty("No submissions logged for this period yet. Click Log Activity to add your first entry.")}
+        ${
+          filtered.length
+            ? filtered.map((r) => renderActivityTile(r, false, false)).join("")
+            : renderEmpty("No entries logged in this tab for the selected month yet. Click 'Log in this tab' above to add one.")
+        }
       </div>
     `;
   }
@@ -500,38 +778,107 @@
       state.formEvidenceLabel = editing.evidenceLabel || "";
       state.formEvidenceDataUrl = editing.evidenceDataUrl || null;
     }
+    const activeCatId = state.formCategoryId || (editing ? editing.categoryId : ACTIVITY_CATEGORIES[0].id);
+    const cat = getCategory(activeCatId);
     const today = new Date().toISOString().slice(0, 10);
 
     return `
       <div class="section-header">
         <div>
           <h2 class="font-display" style="margin:0;font-size:24px;">${editing ? "Edit Activity Submission" : "Log Academic Activity"}</h2>
-          <p style="margin:4px 0 0;font-size:13px;color:var(--on-surface-variant);">Record publications, FDPs, seminars, or mentoring with optional evidence.</p>
+          <p style="margin:4px 0 0;font-size:13px;color:var(--on-surface-variant);">Choose one of the 12 reporting tab tiles below, then enter your submission details.</p>
         </div>
         ${editing ? `<button class="btn btn-ghost" type="button" id="cancelEditBtn">Cancel</button>` : ""}
       </div>
 
+      <section class="apple-tile tabs-panel">
+        <div class="section-header">
+          <div>
+            <h3>1. Choose Reporting Tab Tile</h3>
+            <p class="tile-caption">Currently selected: <strong style="color:${esc(cat.color)};">${esc(cat.label)}</strong></p>
+          </div>
+          <span class="pill pill-neutral font-mono">12 Tabs</span>
+        </div>
+        <div class="tabs-grid-12" id="logCategoryGrid">
+          ${ACTIVITY_CATEGORIES.map(
+            (c) => `
+            <button type="button" class="tab-tile ${activeCatId === c.id ? "active" : ""}" data-select-log-cat="${esc(c.id)}" style="--tile-color:${esc(c.color)};">
+              <div class="tab-tile-top">
+                <div class="tab-tile-icon" style="background:${esc(c.color)}22;color:${esc(c.color)};">
+                  <span class="material-symbols-outlined">${esc(c.icon)}</span>
+                </div>
+                ${activeCatId === c.id ? `<span class="material-symbols-outlined" style="font-size:16px;color:${esc(c.color)};">check_circle</span>` : ""}
+              </div>
+              <div class="tab-tile-label">${esc(c.label)}</div>
+            </button>`,
+          ).join("")}
+        </div>
+      </section>
+
       <form id="activityForm" class="apple-tile section-card">
+        <input type="hidden" id="actCategory" value="${esc(activeCatId)}">
+        <div class="section-header">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <div style="width:36px;height:36px;border-radius:10px;background:${esc(cat.color)}22;color:${esc(cat.color)};display:flex;align-items:center;justify-content:center;">
+              <span class="material-symbols-outlined">${esc(cat.icon)}</span>
+            </div>
+            <div>
+              <h3>2. ${esc(cat.label)}</h3>
+              <p class="tile-caption">Fill in the required details for this tab tile</p>
+            </div>
+          </div>
+        </div>
+
         <div class="form-grid">
           <label class="field form-full">
-            <span class="field-label">Activity Title *</span>
-            <input id="actTitle" class="input" required value="${esc(editing?.title || "")}" placeholder="e.g., Media Literacy Workshop for NCR Faculty">
+            <span class="field-label">${esc(cat.titleLabel)} *</span>
+            <input id="actTitle" class="input" required value="${esc(editing?.title || "")}" placeholder="${esc(cat.titlePlaceholder)}">
           </label>
-          <label class="field">
-            <span class="field-label">Category</span>
-            <select id="actCategory" class="select">
-              ${ACTIVITY_CATEGORIES.map((c) => `<option value="${c.id}" ${editing?.categoryId === c.id ? "selected" : ""}>${esc(c.label)}</option>`).join("")}
-            </select>
-          </label>
+
+          ${
+            cat.hasGuestFields
+              ? `<div class="guest-section-tile">
+                   <div style="display:flex;align-items:center;gap:8px;">
+                     <span class="material-symbols-outlined" style="color:var(--tertiary);font-size:19px;">record_voice_over</span>
+                     <strong style="font-size:13.5px;color:var(--tertiary);">Industry Guest Details (Required)</strong>
+                   </div>
+                   <div class="form-grid">
+                     <label class="field">
+                       <span class="field-label">Name of the Guest *</span>
+                       <input id="actGuestName" class="input" required value="${esc(editing?.guestName || "")}" placeholder="e.g., Mr. Rohan Kapoor">
+                     </label>
+                     <label class="field">
+                       <span class="field-label">Guest Affiliation / Organization *</span>
+                       <input id="actGuestAffiliation" class="input" required value="${esc(editing?.guestAffiliation || "")}" placeholder="e.g., VP Strategy, Ogilvy India">
+                     </label>
+                     <label class="field">
+                       <span class="field-label">Event / Class *</span>
+                       <input id="actEventOrClass" class="input" required value="${esc(editing?.eventOrClass || "")}" placeholder="e.g., BA (J&MC) Sem V — Newsroom Lab">
+                     </label>
+                     <label class="field">
+                       <span class="field-label">Date of Guest Visit *</span>
+                       <input id="actGuestDate" class="input font-mono" type="date" required value="${esc(editing?.guestDate || editing?.activityDate || today)}">
+                     </label>
+                   </div>
+                 </div>`
+              : ""
+          }
+
           <label class="field">
             <span class="field-label">Role Performed</span>
             <select id="actRole" class="select">
               ${ROLE_OPTIONS.map((r) => `<option value="${esc(r)}" ${editing?.rolePerformed === r ? "selected" : ""}>${esc(r)}</option>`).join("")}
             </select>
           </label>
+          <label class="field">
+            <span class="field-label">Indexing / Recognition Level</span>
+            <select id="actIndexing" class="select">
+              ${INDEXING_LEVELS.map((l) => `<option value="${esc(l)}" ${(editing?.indexingLevel || cat.defaultIndexing) === l ? "selected" : ""}>${esc(l)}</option>`).join("")}
+            </select>
+          </label>
           <label class="field form-full">
-            <span class="field-label">Venue / Journal / Organization *</span>
-            <input id="actVenue" class="input" required value="${esc(editing?.venueOrJournal || "")}" placeholder="e.g., Journal of Media Ethics or ASCO Studio">
+            <span class="field-label">${esc(cat.venueLabel)} *</span>
+            <input id="actVenue" class="input" required value="${esc(editing?.venueOrJournal || "")}" placeholder="${esc(cat.venuePlaceholder)}">
           </label>
           <label class="field">
             <span class="field-label">Academic Month</span>
@@ -540,18 +887,12 @@
             </select>
           </label>
           <label class="field">
-            <span class="field-label">Activity Date</span>
+            <span class="field-label">Activity / Filing Date</span>
             <input id="actDate" class="input font-mono" type="date" value="${esc(editing?.activityDate || today)}">
           </label>
           <label class="field form-full">
-            <span class="field-label">Indexing / Recognition Level</span>
-            <select id="actIndexing" class="select">
-              ${INDEXING_LEVELS.map((l) => `<option value="${esc(l)}" ${editing?.indexingLevel === l ? "selected" : ""}>${esc(l)}</option>`).join("")}
-            </select>
-          </label>
-          <label class="field form-full">
-            <span class="field-label">Summary & Academic Outcomes *</span>
-            <textarea id="actDesc" class="textarea" required placeholder="Briefly describe scope, participants, DOI/ISBN, or student outcomes...">${esc(editing?.description || "")}</textarea>
+            <span class="field-label">Summary &amp; Academic Outcomes *</span>
+            <textarea id="actDesc" class="textarea" required placeholder="Briefly describe scope, DOI/ISBN/App No., participants, or outcomes...">${esc(editing?.description || "")}</textarea>
           </label>
           <div class="field form-full">
             <span class="field-label">Supporting Evidence (Optional image or PDF name)</span>
@@ -581,14 +922,17 @@
   }
 
   function renderFacultySubmissions() {
+    const mine = state.activities.filter((a) => a.facultyId === state.session.facultyId);
     const q = state.facultySearch.trim().toLowerCase();
-    const list = state.activities.filter(
+    const list = mine.filter(
       (a) =>
-        a.facultyId === state.session.facultyId &&
+        (state.selectedCategory === "ALL" || a.categoryId === state.selectedCategory) &&
         (state.facultyStatusFilter === "ALL" || a.status === state.facultyStatusFilter) &&
         (!q ||
           a.title.toLowerCase().includes(q) ||
           a.venueOrJournal.toLowerCase().includes(q) ||
+          (a.guestName || "").toLowerCase().includes(q) ||
+          (a.guestAffiliation || "").toLowerCase().includes(q) ||
           getCategory(a.categoryId).label.toLowerCase().includes(q)),
     );
 
@@ -604,16 +948,21 @@
       <div class="section-header">
         <div>
           <h2 class="font-display" style="margin:0;font-size:24px;">My Submissions</h2>
-          <p style="margin:4px 0 0;font-size:13px;color:var(--on-surface-variant);">Track approval status and reviewer remarks in tile view.</p>
+          <p style="margin:4px 0 0;font-size:13px;color:var(--on-surface-variant);">Filter by any of the 12 tabs or approval status in tile format.</p>
         </div>
         <span class="pill pill-neutral font-mono">${list.length} tiles</span>
       </div>
-      <input id="facultySearchInput" class="input" type="search" value="${esc(state.facultySearch)}" placeholder="Search title, journal, or category">
+      ${renderCategoryTabsPanel(mine, state.selectedCategory, "data-fcat", {
+        heading: "Filter by Activity Tab (12)",
+        subtitle: "Tap a tile to view submissions for that category.",
+        showQuickLog: true,
+      })}
+      <input id="facultySearchInput" class="input" type="search" value="${esc(state.facultySearch)}" placeholder="Search title, journal, guest name, affiliation, or category">
       <div class="chip-row">
         ${filters.map(([k, l]) => `<button class="chip ${state.facultyStatusFilter === k ? "active" : ""}" type="button" data-fstatus="${k}">${esc(l)}</button>`).join("")}
       </div>
       <div class="tiles-grid">
-        ${list.length ? list.map((r) => renderActivityTile(r, false, false)).join("") : renderEmpty("Try adjusting your search or status filter.")}
+        ${list.length ? list.map((r) => renderActivityTile(r, false, false)).join("") : renderEmpty("Try adjusting your search, status filter, or selected tab.")}
       </div>
     `;
   }
@@ -641,6 +990,9 @@
     });
     const maxTotal = Math.max(1, ...series.map((s) => s.total));
 
+    const scopedList = state.adminCategory === "ALL" ? pending : submitted.filter((a) => a.categoryId === state.adminCategory);
+    const listTitle = state.adminCategory === "ALL" ? "Awaiting Director Review" : getCategory(state.adminCategory).label;
+
     return `
       <section class="hero-banner">
         <div class="hero-left">
@@ -665,6 +1017,11 @@
         ${renderKpi("Approval Rate", `${rate}%`, `${approvedCount} approved`, "check_circle", "#86EFAC")}
       </div>
 
+      ${renderCategoryTabsPanel(submitted, state.adminCategory, "data-acat", {
+        heading: "School-Wide 12 Reporting Tabs",
+        subtitle: "Live tile counts across all 26 official faculty members.",
+      })}
+
       <section class="apple-tile section-card">
         <div class="section-header">
           <h3>Monthly Submission Trend</h3>
@@ -688,12 +1045,12 @@
       </section>
 
       <div class="section-header">
-        <h3 style="margin:0;">Awaiting Director Review</h3>
+        <h3 style="margin:0;">${esc(listTitle)} <span class="pill pill-neutral font-mono" style="margin-left:6px;">${scopedList.length}</span></h3>
         <button class="btn btn-ghost" type="button" data-nav="admin_reviews">Full Queue <span class="material-symbols-outlined" style="font-size:16px;">arrow_forward</span></button>
       </div>
 
       <div class="tiles-grid">
-        ${pending.length ? pending.slice(0, 6).map((r) => renderActivityTile(r, true, true)).join("") : renderEmpty("All faculty submissions for this period have been reviewed.")}
+        ${scopedList.length ? scopedList.slice(0, 9).map((r) => renderActivityTile(r, true, true)).join("") : renderEmpty("All faculty submissions for this filter have been reviewed.")}
       </div>
     `;
   }
@@ -703,11 +1060,14 @@
     const q = state.adminSearch.trim().toLowerCase();
     const list = submitted.filter(
       (a) =>
+        (state.adminCategory === "ALL" || a.categoryId === state.adminCategory) &&
         (state.adminStatusFilter === "ALL" || a.status === state.adminStatusFilter) &&
         (!q ||
           a.title.toLowerCase().includes(q) ||
           a.facultyName.toLowerCase().includes(q) ||
           a.facultyId.toLowerCase().includes(q) ||
+          (a.guestName || "").toLowerCase().includes(q) ||
+          (a.guestAffiliation || "").toLowerCase().includes(q) ||
           getCategory(a.categoryId).label.toLowerCase().includes(q)),
     );
 
@@ -722,11 +1082,15 @@
       <div class="section-header">
         <div>
           <h2 class="font-display" style="margin:0;font-size:24px;">Review Queue</h2>
-          <p style="margin:4px 0 0;font-size:13px;color:var(--on-surface-variant);">Approve verified entries or request revisions with remarks.</p>
+          <p style="margin:4px 0 0;font-size:13px;color:var(--on-surface-variant);">Review submissions across all 12 reporting tab tiles.</p>
         </div>
         <span class="pill pill-neutral font-mono">${list.length} tiles</span>
       </div>
-      <input id="adminSearchInput" class="input" type="search" value="${esc(state.adminSearch)}" placeholder="Search faculty, ID, title, or category">
+      ${renderCategoryTabsPanel(submitted, state.adminCategory, "data-acat", {
+        heading: "Filter Queue by Tab (12)",
+        subtitle: "Click any category tile to inspect its submissions.",
+      })}
+      <input id="adminSearchInput" class="input" type="search" value="${esc(state.adminSearch)}" placeholder="Search faculty, ID, title, guest name, or category">
       <div class="chip-row">
         ${filters
           .map(([k, l]) => {
@@ -793,7 +1157,7 @@
     const pending = scoped.filter((a) => a.status === "PENDING").length;
 
     return `
-      <h2 class="font-display" style="margin:0;font-size:24px;">Account & Export</h2>
+      <h2 class="font-display" style="margin:0;font-size:24px;">Account &amp; Export</h2>
       <div class="profile-grid">
         <section class="apple-tile section-card">
           <div style="display:flex;align-items:center;gap:14px;">
@@ -812,14 +1176,17 @@
         </section>
 
         <section class="apple-tile section-card">
-          <h3 style="margin:0;font-size:16px;">Data & Export</h3>
-          <p style="margin:0;font-size:13px;color:var(--on-surface-variant);">Entries persist locally in your browser. Theme is locked to dark mode in tiles format.</p>
+          <h3 style="margin:0;font-size:16px;">Data &amp; Export</h3>
+          <p style="margin:0;font-size:13px;color:var(--on-surface-variant);">All 12 reporting tabs persist locally in your browser. Locked to dark mode in tiles format.</p>
           <div style="display:flex;flex-wrap:wrap;gap:10px;">
             <button class="btn btn-outline" type="button" id="copyReportBtn">
               <span class="material-symbols-outlined" style="font-size:18px;">content_copy</span>Copy Summary
             </button>
             <button class="btn btn-outline" type="button" id="exportCsvBtn">
               <span class="material-symbols-outlined" style="font-size:18px;">download</span>Export CSV
+            </button>
+            <button class="btn btn-outline" type="button" id="profileReplayBtn">
+              <span class="material-symbols-outlined" style="font-size:18px;">replay</span>Replay Intro
             </button>
             <a class="btn btn-outline" href="/asco-portal-debug.apk" download>
               <span class="material-symbols-outlined" style="font-size:18px;">android</span>Android APK
@@ -834,7 +1201,9 @@
     `;
   }
 
-  /* ---------------- ACTIVITY DETAIL MODAL ---------------- */
+  /* =========================================================
+     ACTIVITY DETAIL MODAL
+     ========================================================= */
   function openActivityModal(id) {
     const rec = state.activities.find((a) => a.id === Number(id));
     if (!rec) return;
@@ -843,8 +1212,8 @@
     const isAdmin = state.session.role === "admin";
 
     openModal(`
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
-        <span class="pill pill-primary">${esc(cat.label)}</span>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <span class="pill" style="background:${esc(cat.color)}22;color:${esc(cat.color)};border:1px solid ${esc(cat.color)}55;">${esc(cat.label)}</span>
         <div style="display:flex;align-items:center;gap:6px;">
           ${getStatusPill(rec.status)}
           <button class="icon-btn" type="button" data-close-modal aria-label="Close"><span class="material-symbols-outlined">close</span></button>
@@ -858,15 +1227,16 @@
           <div style="color:var(--on-surface-variant);font-size:12px;">${esc(rec.facultyDesignation)} · <span class="font-mono">${esc(rec.facultyId)}</span></div>
         </div>
       </div>
+      ${renderGuestInfoGrid(rec)}
       <div class="detail-grid">
-        <div class="detail-tile"><span>Venue / Journal</span><span>${esc(rec.venueOrJournal)}</span></div>
+        <div class="detail-tile"><span>Venue / Journal / Body</span><span>${esc(rec.venueOrJournal)}</span></div>
         <div class="detail-tile"><span>Role Performed</span><span>${esc(rec.rolePerformed)}</span></div>
         <div class="detail-tile"><span>Academic Month</span><span>${esc(rec.academicMonth)}</span></div>
         <div class="detail-tile"><span>Date</span><span class="font-mono">${esc(rec.activityDate)}</span></div>
-        <div class="detail-tile" style="grid-column:1 / -1;"><span>Indexing / Level</span><span>${esc(rec.indexingLevel)}</span></div>
+        <div class="detail-tile" style="grid-column:1 / -1;"><span>Indexing / Recognition Level</span><span>${esc(rec.indexingLevel)}</span></div>
       </div>
       <div>
-        <div class="field-label" style="color:var(--on-surface-variant);margin-bottom:4px;">Summary & Outcomes</div>
+        <div class="field-label" style="color:var(--on-surface-variant);margin-bottom:4px;">Summary &amp; Outcomes</div>
         <p style="margin:0;font-size:14px;line-height:1.55;">${esc(rec.description)}</p>
       </div>
       ${
@@ -932,6 +1302,7 @@
       });
       el("modalEditBtn")?.addEventListener("click", () => {
         state.editingId = rec.id;
+        state.formCategoryId = rec.categoryId;
         state.formEvidenceLabel = rec.evidenceLabel || "";
         state.formEvidenceDataUrl = rec.evidenceDataUrl || null;
         state.activeTab = "faculty_log";
@@ -963,8 +1334,21 @@
     const title = el("actTitle").value.trim();
     const venue = el("actVenue").value.trim();
     const desc = el("actDesc").value.trim();
+    const categoryId = el("actCategory").value;
+    const cat = getCategory(categoryId);
+
     if (!title || !venue || !desc) {
       showToast("Please fill Title, Venue / Journal, and Summary.");
+      return;
+    }
+
+    const guestName = cat.hasGuestFields ? (el("actGuestName")?.value.trim() || "") : "";
+    const guestAffiliation = cat.hasGuestFields ? (el("actGuestAffiliation")?.value.trim() || "") : "";
+    const eventOrClass = cat.hasGuestFields ? (el("actEventOrClass")?.value.trim() || "") : "";
+    const guestDate = cat.hasGuestFields ? (el("actGuestDate")?.value || "") : "";
+
+    if (cat.hasGuestFields && (!guestName || !guestAffiliation || !eventOrClass || !guestDate)) {
+      showToast("Please complete Guest Name, Affiliation, Event / Class, and Visit Date.");
       return;
     }
 
@@ -975,13 +1359,17 @@
       facultyDesignation: state.session.designation,
       facultyColor: state.session.color,
       title,
-      categoryId: el("actCategory").value,
+      categoryId,
       rolePerformed: el("actRole").value,
       venueOrJournal: venue,
       academicMonth: el("actMonth").value,
-      activityDate: el("actDate").value,
+      activityDate: el("actDate").value || guestDate,
       indexingLevel: el("actIndexing").value,
       description: desc,
+      guestName,
+      guestAffiliation,
+      eventOrClass,
+      guestDate,
       evidenceLabel: state.formEvidenceLabel || "",
       evidenceDataUrl: state.formEvidenceDataUrl || null,
       status: submitForReview ? "PENDING" : "DRAFT",
@@ -999,12 +1387,15 @@
     state.editingId = null;
     state.formEvidenceDataUrl = null;
     state.formEvidenceLabel = "";
+    state.selectedCategory = categoryId;
     state.activeTab = "faculty_submissions";
     renderApp();
     showToast(submitForReview ? "Activity submitted for review" : "Saved as draft");
   }
 
-  /* ---------------- MAIN RENDER ---------------- */
+  /* =========================================================
+     MAIN RENDER & WIRING
+     ========================================================= */
   function renderMain() {
     const container = el("mainContent");
     switch (state.activeTab) {
@@ -1098,12 +1489,13 @@
 
   function wireProfileActions() {
     el("signOutBtn")?.addEventListener("click", signOut);
+    el("profileReplayBtn")?.addEventListener("click", () => runSplashLoader(2100));
     el("resetDataBtn")?.addEventListener("click", () => {
       state.activities = structuredClone(INITIAL_ACTIVITIES);
       saveJson(STORAGE_KEYS.activities, state.activities);
       renderNav();
       renderMain();
-      showToast("Official AY 2026–2027 data restored");
+      showToast("Official 12-tab AY 2026–2027 seed restored");
     });
     el("copyReportBtn")?.addEventListener("click", async () => {
       const s = state.session;
@@ -1113,7 +1505,10 @@
         `Generated by: ${s.facultyName} (${s.facultyId})`,
         `Total: ${scoped.length} | Approved: ${scoped.filter((a) => a.status === "APPROVED").length} | Pending: ${scoped.filter((a) => a.status === "PENDING").length}`,
         "",
-        ...scoped.map((r, i) => `${i + 1}. [${STATUS_META[r.status]?.label || r.status}] ${r.title} — ${r.facultyName} (${getCategory(r.categoryId).label}, ${r.academicMonth})`),
+        ...scoped.map((r, i) => {
+          const guestSuffix = r.guestName ? ` | Guest: ${r.guestName} (${r.guestAffiliation || ""})` : "";
+          return `${i + 1}. [${STATUS_META[r.status]?.label || r.status}] ${r.title} — ${r.facultyName} (${getCategory(r.categoryId).label}, ${r.academicMonth}${guestSuffix})`;
+        }),
       ];
       try {
         await navigator.clipboard.writeText(lines.join("\n"));
@@ -1126,9 +1521,43 @@
       const s = state.session;
       const scoped = s.role === "admin" ? state.activities : state.activities.filter((a) => a.facultyId === s.facultyId);
       const csvCell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-      const header = ["ID", "Faculty ID", "Faculty Name", "Title", "Category", "Role", "Venue/Journal", "Month", "Date", "Indexing", "Status", "Remarks"];
+      const header = [
+        "ID",
+        "Faculty ID",
+        "Faculty Name",
+        "Title",
+        "Tab / Category",
+        "Role",
+        "Venue/Journal",
+        "Guest Name",
+        "Guest Affiliation",
+        "Event / Class",
+        "Guest Date",
+        "Month",
+        "Date",
+        "Indexing",
+        "Status",
+        "Remarks",
+      ];
       const rows = scoped.map((r) =>
-        [r.id, r.facultyId, r.facultyName, r.title, getCategory(r.categoryId).label, r.rolePerformed, r.venueOrJournal, r.academicMonth, r.activityDate, r.indexingLevel, r.status, r.adminRemarks]
+        [
+          r.id,
+          r.facultyId,
+          r.facultyName,
+          r.title,
+          getCategory(r.categoryId).label,
+          r.rolePerformed,
+          r.venueOrJournal,
+          r.guestName || "",
+          r.guestAffiliation || "",
+          r.eventOrClass || "",
+          r.guestDate || "",
+          r.academicMonth,
+          r.activityDate,
+          r.indexingLevel,
+          r.status,
+          r.adminRemarks,
+        ]
           .map(csvCell)
           .join(","),
       );
@@ -1136,10 +1565,10 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "asco_portal_report_ay2026_27.csv";
+      a.download = "asco_portal_12tabs_ay2026_27.csv";
       a.click();
       URL.revokeObjectURL(url);
-      showToast("CSV exported");
+      showToast("CSV exported with all 12 tabs & guest fields");
     });
   }
 
@@ -1148,6 +1577,7 @@
     if (!state.session) {
       el("loginView").hidden = false;
       el("workspaceView").hidden = true;
+      hydrateLoginBento();
       return;
     }
     if (!state.activeTab) {
@@ -1159,7 +1589,13 @@
     renderMain();
   }
 
-  /* ---------------- GLOBAL EVENT BINDINGS ---------------- */
+  /* =========================================================
+     GLOBAL EVENT BINDINGS
+     ========================================================= */
+  el("skipLoaderBtn").addEventListener("click", finishSplashLoader);
+  el("replayLoaderBtn").addEventListener("click", () => runSplashLoader(2100));
+  el("topReplayBtn").addEventListener("click", () => runSplashLoader(2100));
+
   el("roleFacultyBtn").addEventListener("click", () => selectLoginRole("faculty"));
   el("roleAdminBtn").addEventListener("click", () => selectLoginRole("admin"));
   el("quickFacultyBtn").addEventListener("click", () => fillDemo("faculty", "ASCO-02"));
@@ -1172,6 +1608,7 @@
     el("eyeIcon").textContent = isPw ? "visibility_off" : "visibility";
   });
   el("openLoginDirectoryBtn").addEventListener("click", openLoginDirectoryModal);
+  el("openMosaicDirectoryBtn").addEventListener("click", openLoginDirectoryModal);
 
   el("modalRoot").addEventListener("click", (e) => {
     if (e.target === el("modalRoot") || e.target.closest("[data-close-modal]")) {
@@ -1192,6 +1629,59 @@
       renderNav();
       renderMain();
       window.scrollTo({ top: 0, behavior: "instant" });
+      return;
+    }
+
+    const logInCat = e.target.closest("[data-log-in-category]");
+    if (logInCat && state.session) {
+      state.editingId = null;
+      state.formCategoryId = logInCat.dataset.logInCategory;
+      state.formEvidenceDataUrl = null;
+      state.formEvidenceLabel = "";
+      state.activeTab = "faculty_log";
+      renderNav();
+      renderMain();
+      window.scrollTo({ top: 0, behavior: "instant" });
+      return;
+    }
+
+    const selectLogCat = e.target.closest("[data-select-log-cat]");
+    if (selectLogCat) {
+      state.formCategoryId = selectLogCat.dataset.selectLogCat;
+      renderMain();
+      return;
+    }
+
+    const fCatBtn = e.target.closest("[data-fcat]");
+    if (fCatBtn) {
+      state.selectedCategory = fCatBtn.dataset.fcat;
+      renderMain();
+      return;
+    }
+
+    const aCatBtn = e.target.closest("[data-acat]");
+    if (aCatBtn) {
+      state.adminCategory = aCatBtn.dataset.acat;
+      renderMain();
+      return;
+    }
+
+    const previewTrack = e.target.closest("[data-preview-track]");
+    if (previewTrack && !state.session) {
+      const cat = getCategory(previewTrack.dataset.previewTrack);
+      state.pendingCategoryAfterLogin = cat.id;
+      showToast(`Selected "${cat.shortLabel}" — sign in to open this tab`);
+      el("emailInput")?.focus();
+      return;
+    }
+
+    const quickMember = e.target.closest("[data-quick-member]");
+    if (quickMember && !state.session) {
+      const member = getFacultyById(quickMember.dataset.quickMember);
+      if (member) {
+        fillDemo(member.isAdmin ? "admin" : "faculty", member.id);
+        showToast(`Quick-filled ${member.name}`);
+      }
       return;
     }
 
@@ -1236,6 +1726,7 @@
       if (member) {
         fillDemo(member.isAdmin ? "admin" : "faculty", member.id);
         closeModal();
+        showToast(`Quick-filled ${member.name}`);
       }
       return;
     }
@@ -1273,4 +1764,5 @@
 
   hydrateQuickFillPhotos();
   renderApp();
+  runSplashLoader(2100);
 })();
