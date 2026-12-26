@@ -236,7 +236,7 @@
     ).join("");
 
     const messages = [
-      "Initializing dark tile workspace…",
+      "Initializing ASCO workspace…",
       "Loading 26 official ASCO Noida faculty profiles…",
       "Syncing 12 academic reporting tabs…",
       "Ready — opening ASCO Portal.",
@@ -1177,7 +1177,7 @@
 
         <section class="apple-tile section-card">
           <h3 style="margin:0;font-size:16px;">Data &amp; Export</h3>
-          <p style="margin:0;font-size:13px;color:var(--on-surface-variant);">All 12 reporting tabs persist locally in your browser. Locked to dark mode in tiles format.</p>
+          <p style="margin:0;font-size:13px;color:var(--on-surface-variant);">All 12 reporting tabs persist locally in your browser in tiles format.</p>
           <div style="display:flex;flex-wrap:wrap;gap:10px;">
             <button class="btn btn-outline" type="button" id="copyReportBtn">
               <span class="material-symbols-outlined" style="font-size:18px;">content_copy</span>Copy Summary
