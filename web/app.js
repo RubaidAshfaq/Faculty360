@@ -2,17 +2,15 @@
   "use strict";
 
   const STORAGE_KEYS = {
-    session: "faap_session",
-    activities: "faap_activities_v1",
-    theme: "faap_theme",
+    session: "faap_session_v2",
+    activities: "faap_activities_v2",
   };
 
   const state = {
     session: loadJson(STORAGE_KEYS.session, null),
     activities: loadActivities(),
-    theme: localStorage.getItem(STORAGE_KEYS.theme) || "light",
     loginRole: "faculty",
-    loginFacultyId: "ASCO-04",
+    loginFacultyId: "ASCO-02",
     activeTab: null,
     selectedMonth: "All Months",
     facultyStatusFilter: "ALL",
@@ -63,12 +61,17 @@
 
   function getInitials(name) {
     const parts = String(name || "")
-      .replace(/^(Dr\.|Prof\.|Ms\.|Mr\.)\s+/i, "")
+      .replace(/^(Prof\.|Dr\.|Ms\.|Mr\.|Col\.)\s*/gi, "")
+      .replace(/\([^)]*\)/g, " ")
       .trim()
       .split(/\s+/)
       .filter(Boolean);
     if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
     return (parts[0] || "AS").slice(0, 2).toUpperCase();
+  }
+
+  function getFacultyById(id) {
+    return FACULTY_DIRECTORY.find((m) => m.id === id) || null;
   }
 
   function getCategory(id) {
@@ -78,6 +81,38 @@
   function getStatusPill(statusKey) {
     const m = STATUS_META[statusKey] || STATUS_META.PENDING;
     return `<span class="pill ${m.pill}"><span class="material-symbols-outlined" style="font-size:13px;" aria-hidden="true">${m.icon}</span>${esc(m.label)}</span>`;
+  }
+
+  function renderAvatarHtml(name, color, photoUrl, sizeClass = "") {
+    const initials = getInitials(name);
+    if (photoUrl) {
+      return `
+        <div class="avatar ${sizeClass}" style="background:${esc(color)}22;color:${esc(color)};border:2px solid ${esc(color)};">
+          <img src="${esc(photoUrl)}" alt="${esc(name)}" referrerpolicy="no-referrer" loading="lazy" data-fallback-initials="${esc(initials)}">
+        </div>`;
+    }
+    return `<div class="avatar ${sizeClass}" style="background:${esc(color)}22;color:${esc(color)};border:2px solid ${esc(color)};">${esc(initials)}</div>`;
+  }
+
+  function hydratePhotoFallbacks(root = document) {
+    root.querySelectorAll("img[data-fallback-initials]").forEach((img) => {
+      if (img.dataset.bound) return;
+      img.dataset.bound = "1";
+      img.addEventListener("error", () => {
+        const parent = img.parentElement;
+        if (!parent) return;
+        const initials = img.dataset.fallbackInitials || "AS";
+        img.remove();
+        if (!parent.querySelector(".faculty-tile-fallback")) {
+          const span = document.createElement("span");
+          span.textContent = initials;
+          if (parent.classList.contains("faculty-tile-photo-wrap")) {
+            span.className = "faculty-tile-fallback";
+          }
+          parent.prepend(span);
+        }
+      });
+    });
   }
 
   let toastTimer = null;
@@ -91,40 +126,23 @@
     }, 2600);
   }
 
-  function applyTheme() {
-    const resolved =
-      state.theme === "system"
-        ? window.matchMedia("(prefers-color-scheme: dark)").matches
-          ? "dark"
-          : "light"
-        : state.theme;
-    document.documentElement.setAttribute("data-theme", resolved);
-    const iconName = resolved === "dark" ? "light_mode" : "dark_mode";
-    ["loginThemeToggle", "workspaceThemeToggle"].forEach((id) => {
-      const btn = el(id);
-      if (btn) btn.querySelector("span").textContent = iconName;
-    });
-  }
-
-  function toggleTheme() {
-    const current = document.documentElement.getAttribute("data-theme");
-    state.theme = current === "dark" ? "light" : "dark";
-    localStorage.setItem(STORAGE_KEYS.theme, state.theme);
-    applyTheme();
-  }
-
-  function setThemeMode(mode) {
-    state.theme = mode;
-    localStorage.setItem(STORAGE_KEYS.theme, mode);
-    applyTheme();
-    renderMain();
-  }
-
   /* ---------------- LOGIN ---------------- */
+  function hydrateQuickFillPhotos() {
+    const fMember = getFacultyById("ASCO-02");
+    const aMember = getFacultyById("ASCO-01");
+    if (fMember) {
+      el("quickFacultyAvatar").outerHTML = renderAvatarHtml(fMember.name, fMember.color, fMember.photoUrl, "sm");
+    }
+    if (aMember) {
+      el("quickAdminAvatar").outerHTML = renderAvatarHtml(aMember.name, aMember.color, aMember.photoUrl, "sm");
+    }
+    hydratePhotoFallbacks(el("loginView"));
+  }
+
   function selectLoginRole(role) {
     state.loginRole = role;
     const isFaculty = role === "faculty";
-    state.loginFacultyId = isFaculty ? "ASCO-04" : "ASCO-01";
+    state.loginFacultyId = isFaculty ? "ASCO-02" : "ASCO-01";
     el("roleFacultyBtn").setAttribute("aria-selected", String(isFaculty));
     el("roleAdminBtn").setAttribute("aria-selected", String(!isFaculty));
     el("emailInput").value = isFaculty ? "psachdeva@amity.edu" : "director.asco@amity.edu";
@@ -135,7 +153,7 @@
   }
 
   function fillDemo(role, facultyId) {
-    const member = FACULTY_DIRECTORY.find((m) => m.id === facultyId);
+    const member = getFacultyById(facultyId);
     selectLoginRole(role);
     if (member) {
       state.loginFacultyId = member.id;
@@ -179,6 +197,7 @@
       designation: user.designation,
       department: "Amity School of Communication, Noida",
       color: user.color,
+      photoUrl: user.photoUrl,
       loggedInAt: new Date().toISOString(),
     };
     saveJson(STORAGE_KEYS.session, state.session);
@@ -198,6 +217,7 @@
   function openModal(html) {
     el("modalPanel").innerHTML = html;
     el("modalRoot").hidden = false;
+    hydratePhotoFallbacks(el("modalPanel"));
   }
 
   function closeModal() {
@@ -205,8 +225,28 @@
     el("modalPanel").innerHTML = "";
   }
 
+  function renderFacultyPhotoTile(member, attrName, badgeText = null) {
+    const initials = getInitials(member.name);
+    return `
+      <button type="button" class="apple-tile faculty-tile" ${attrName}="${esc(member.id)}">
+        <div class="faculty-tile-photo-wrap" style="color:${esc(member.color)};">
+          <img src="${esc(member.photoUrl)}" alt="${esc(member.name)}" referrerpolicy="no-referrer" loading="lazy" data-fallback-initials="${esc(initials)}">
+          <div class="faculty-tile-badges">
+            <span class="pill font-mono">${esc(member.id)}</span>
+            ${badgeText !== null ? `<span class="pill font-mono">${esc(badgeText)}</span>` : ""}
+          </div>
+        </div>
+        <div class="faculty-tile-body">
+          <h4 class="faculty-tile-name">${esc(member.name)}</h4>
+          <p class="faculty-tile-desig">${esc(member.designation)}</p>
+          <p class="faculty-tile-spec">${esc(member.specialization)}</p>
+          <p class="faculty-tile-email font-mono">${esc(member.email)}</p>
+        </div>
+      </button>`;
+  }
+
   function openLoginDirectoryModal() {
-    const renderList = (query = "") => {
+    const renderGrid = (query = "") => {
       const q = query.trim().toLowerCase();
       const filtered = FACULTY_DIRECTORY.filter(
         (m) =>
@@ -214,35 +254,29 @@
           m.name.toLowerCase().includes(q) ||
           m.email.toLowerCase().includes(q) ||
           m.id.toLowerCase().includes(q) ||
-          m.designation.toLowerCase().includes(q),
+          m.designation.toLowerCase().includes(q) ||
+          m.specialization.toLowerCase().includes(q),
       );
-      return filtered
-        .map(
-          (m) => `
-          <button type="button" class="apple-tile faculty-card" data-pick-member="${esc(m.id)}" style="width:100%;text-align:left;box-shadow:none;">
-            <span class="dot" style="background:${esc(m.color)};"></span>
-            <div class="faculty-info">
-              <h4>${esc(m.name)} <span class="font-mono" style="font-size:11px;color:var(--on-surface-variant);">${esc(m.id)}</span></h4>
-              <p>${esc(m.designation)} · ${esc(m.email)}</p>
-            </div>
-          </button>`,
-        )
-        .join("");
+      return filtered.map((m) => renderFacultyPhotoTile(m, "data-pick-member")).join("");
     };
 
     openModal(`
       <div class="section-header">
-        <h3>ASCO 40-Faculty Directory</h3>
+        <div>
+          <h3>Official ASCO Faculty (${FACULTY_DIRECTORY.length})</h3>
+          <p style="margin:2px 0 0;font-size:12px;color:var(--on-surface-variant);">Select any faculty tile to quick-fill sign-in credentials.</p>
+        </div>
         <button class="icon-btn" type="button" data-close-modal aria-label="Close"><span class="material-symbols-outlined">close</span></button>
       </div>
-      <input id="loginDirSearch" class="input" type="search" placeholder="Search name, ID, or email">
-      <div id="loginDirList" style="display:flex;flex-direction:column;gap:8px;max-height:360px;overflow-y:auto;">
-        ${renderList()}
+      <input id="loginDirSearch" class="input" type="search" placeholder="Search name, ID, designation, or specialization">
+      <div id="loginDirList" class="faculty-tiles-grid" style="max-height:58vh;overflow-y:auto;padding:2px;">
+        ${renderGrid()}
       </div>
     `);
 
     el("loginDirSearch").addEventListener("input", (e) => {
-      el("loginDirList").innerHTML = renderList(e.target.value);
+      el("loginDirList").innerHTML = renderGrid(e.target.value);
+      hydratePhotoFallbacks(el("loginDirList"));
     });
   }
 
@@ -253,7 +287,7 @@
       return [
         { id: "admin_home", label: "Overview", icon: "dashboard" },
         { id: "admin_reviews", label: "Reviews", icon: "fact_check", badge: pending },
-        { id: "admin_directory", label: "Directory", icon: "groups" },
+        { id: "admin_directory", label: "Faculty", icon: "grid_view" },
         { id: "profile", label: "Profile", icon: "person" },
       ];
     }
@@ -304,7 +338,7 @@
       <div class="apple-tile kpi-card">
         <div class="kpi-top">
           <span>${esc(label)}</span>
-          <span class="kpi-icon" style="background:${color}1f;color:${color};">
+          <span class="kpi-icon" style="background:${color}22;color:${color};">
             <span class="material-symbols-outlined" style="font-size:16px;" aria-hidden="true">${icon}</span>
           </span>
         </div>
@@ -313,20 +347,21 @@
       </div>`;
   }
 
-  function renderActivityCard(rec, showFaculty, showQuickApprove) {
+  function renderActivityTile(rec, showFaculty, showQuickApprove) {
     const cat = getCategory(rec.categoryId);
     const hasRemarks = rec.adminRemarks && rec.adminRemarks.trim().length > 0;
     const isRev = rec.status === "NEEDS_REVISION";
+    const fac = getFacultyById(rec.facultyId);
 
     return `
       <article class="apple-tile activity-card" data-open-activity="${rec.id}">
         <div class="activity-head">
           <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-            <div style="width:38px;height:38px;border-radius:10px;background:${cat.color}1f;color:${cat.color};display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-              <span class="material-symbols-outlined" style="font-size:20px;" aria-hidden="true">${cat.icon}</span>
+            <div style="width:36px;height:36px;border-radius:10px;background:${cat.color}22;color:${cat.color};display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+              <span class="material-symbols-outlined" style="font-size:19px;" aria-hidden="true">${cat.icon}</span>
             </div>
             <div style="min-width:0;">
-              <div style="font-size:12px;font-weight:600;color:${cat.color};">${esc(cat.label)}</div>
+              <div style="font-size:11px;font-weight:600;color:${cat.color};">${esc(cat.label)}</div>
               <div class="font-mono" style="font-size:11px;color:var(--on-surface-variant);">${esc(rec.activityDate)}</div>
             </div>
           </div>
@@ -337,10 +372,19 @@
         ${
           showFaculty
             ? `<div style="display:flex;align-items:center;gap:8px;font-size:12px;">
-                 <span class="dot" style="background:${esc(rec.facultyColor)};"></span>
-                 <strong>${esc(rec.facultyName)}</strong>
-                 <span style="color:var(--on-surface-variant);">· ${esc(rec.facultyDesignation)}</span>
-                 <span class="font-mono" style="color:var(--on-surface-variant);">${esc(rec.facultyId)}</span>
+                 ${renderAvatarHtml(rec.facultyName, rec.facultyColor, fac?.photoUrl || "", "sm")}
+                 <div style="min-width:0;">
+                   <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(rec.facultyName)}</div>
+                   <div style="font-size:11px;color:var(--on-surface-variant);">${esc(rec.facultyDesignation)} · <span class="font-mono">${esc(rec.facultyId)}</span></div>
+                 </div>
+               </div>`
+            : ""
+        }
+        ${
+          hasRemarks
+            ? `<div class="remarks-box" style="background:${isRev ? "var(--error-container)" : "var(--success-container)"};color:${isRev ? "var(--on-error-container)" : "var(--on-success-container)"};">
+                 <span class="material-symbols-outlined" style="font-size:15px;flex-shrink:0;">rate_review</span>
+                 <span>${esc(rec.adminRemarks)}</span>
                </div>`
             : ""
         }
@@ -350,18 +394,10 @@
           ${rec.evidenceLabel ? `<span class="meta-chip" style="color:var(--primary);"><span class="material-symbols-outlined" style="font-size:12px;">attach_file</span>${esc(rec.evidenceLabel)}</span>` : ""}
         </div>
         ${
-          hasRemarks
-            ? `<div class="remarks-box" style="background:${isRev ? "var(--error-container)" : "var(--success-container)"};color:${isRev ? "var(--on-error-container)" : "var(--on-success-container)"};">
-                 <span class="material-symbols-outlined" style="font-size:16px;flex-shrink:0;">rate_review</span>
-                 <span>${esc(rec.adminRemarks)}</span>
-               </div>`
-            : ""
-        }
-        ${
           showQuickApprove && rec.status === "PENDING"
             ? `<div class="card-actions">
-                 <button type="button" class="btn btn-outline" style="flex:1;" data-open-activity="${rec.id}">Review Notes</button>
-                 <button type="button" class="btn btn-primary" style="flex:1;" data-quick-approve="${rec.id}">
+                 <button type="button" class="btn btn-outline" style="flex:1;min-height:38px;padding:6px 10px;" data-open-activity="${rec.id}">Review</button>
+                 <button type="button" class="btn btn-primary" style="flex:1;min-height:38px;padding:6px 10px;" data-quick-approve="${rec.id}">
                    <span class="material-symbols-outlined" style="font-size:16px;">check_circle</span>Approve
                  </button>
                </div>`
@@ -376,7 +412,7 @@
         <div style="width:52px;height:52px;border-radius:12px;background:var(--primary-container);color:var(--primary);display:flex;align-items:center;justify-content:center;">
           <span class="material-symbols-outlined" style="font-size:26px;">description</span>
         </div>
-        <h4 style="margin:4px 0 0;font-size:16px;">No activities found</h4>
+        <h4 style="margin:4px 0 0;font-size:16px;">No entries found</h4>
         <p style="margin:0;font-size:13px;color:var(--on-surface-variant);max-width:360px;">${esc(message)}</p>
       </div>`;
   }
@@ -384,6 +420,7 @@
   /* ---------------- VIEWS ---------------- */
   function renderFacultyHome() {
     const s = state.session;
+    const fac = getFacultyById(s.facultyId);
     const mine = state.activities.filter(
       (a) => a.facultyId === s.facultyId && (state.selectedMonth === "All Months" || a.academicMonth === state.selectedMonth),
     );
@@ -402,7 +439,7 @@
     return `
       <section class="hero-banner">
         <div class="hero-left">
-          <div class="avatar" style="background:${esc(s.color)}22;color:${esc(s.color)};border:2px solid ${esc(s.color)};">${esc(getInitials(s.facultyName))}</div>
+          ${renderAvatarHtml(s.facultyName, s.color, fac?.photoUrl || s.photoUrl || "")}
           <div>
             <span class="pill pill-primary font-mono">${esc(s.facultyId)} · AY 2026–2027</span>
             <h2>${esc(s.facultyName)}</h2>
@@ -417,39 +454,42 @@
       ${renderMonthChips()}
 
       <div class="kpi-grid">
-        ${renderKpi("Logged Activities", mine.length, state.selectedMonth === "All Months" ? "AY 2026–2027" : state.selectedMonth, "assessment", "#0066CC")}
-        ${renderKpi("Approved", approved, "Verified by Director", "check_circle", "#15803D")}
-        ${renderKpi("Pending Review", pending, "Awaiting sign-off", "pending_actions", "#B45309")}
-        ${renderKpi("Needs Revision", revisions, revisions > 0 ? "Action requested" : "All clear", "warning", revisions > 0 ? "#C81E1E" : "#0369A1")}
+        ${renderKpi("Logged Activities", mine.length, state.selectedMonth === "All Months" ? "AY 2026–2027" : state.selectedMonth, "assessment", "#66B2FF")}
+        ${renderKpi("Approved", approved, "Verified by Director", "check_circle", "#86EFAC")}
+        ${renderKpi("Pending Review", pending, "Awaiting sign-off", "pending_actions", "#FCD34D")}
+        ${renderKpi("Needs Revision", revisions, revisions > 0 ? "Action requested" : "All clear", "warning", revisions > 0 ? "#FCA5A5" : "#7DD3FC")}
       </div>
 
       ${
         catCounts.length
           ? `<section class="apple-tile section-card">
-               <div class="section-header"><h3>Activity Mix by Category</h3></div>
-               ${catCounts
-                 .map(
-                   ({ cat, count }) => `
-                   <div class="bar-row">
-                     <div class="bar-label-row">
-                       <span>${esc(cat.label)}</span>
-                       <span class="font-mono" style="color:${cat.color};font-weight:600;">${count}</span>
-                     </div>
-                     <div class="bar-track"><div class="bar-fill" style="width:${(count / maxCat) * 100}%;background:${cat.color};"></div></div>
-                   </div>`,
-                 )
-                 .join("")}
+               <div class="section-header"><h3>Category Tiles</h3></div>
+               <div class="category-tiles-grid">
+                 ${catCounts
+                   .map(
+                     ({ cat, count }) => `
+                     <div class="category-tile">
+                       <div style="display:flex;align-items:center;justify-content:space-between;">
+                         <span class="material-symbols-outlined" style="color:${cat.color};font-size:20px;">${cat.icon}</span>
+                         <span class="font-mono" style="font-size:18px;font-weight:600;color:${cat.color};">${count}</span>
+                       </div>
+                       <div style="font-size:12px;font-weight:500;">${esc(cat.label)}</div>
+                       <div class="bar-track"><div class="bar-fill" style="width:${(count / maxCat) * 100}%;background:${cat.color};"></div></div>
+                     </div>`,
+                   )
+                   .join("")}
+               </div>
              </section>`
           : ""
       }
 
       <div class="section-header">
-        <h3 style="margin:0;">Recent Submissions</h3>
+        <h3 style="margin:0;">Recent Activity Tiles</h3>
         <button class="btn btn-ghost" type="button" data-nav="faculty_submissions">View All <span class="material-symbols-outlined" style="font-size:16px;">arrow_forward</span></button>
       </div>
 
-      <div class="activity-list">
-        ${mine.length ? mine.slice(0, 5).map((r) => renderActivityCard(r, false, false)).join("") : renderEmpty("No submissions logged for this period yet. Click Log Activity to add your first entry.")}
+      <div class="tiles-grid">
+        ${mine.length ? mine.slice(0, 6).map((r) => renderActivityTile(r, false, false)).join("") : renderEmpty("No submissions logged for this period yet. Click Log Activity to add your first entry.")}
       </div>
     `;
   }
@@ -564,21 +604,22 @@
       <div class="section-header">
         <div>
           <h2 class="font-display" style="margin:0;font-size:24px;">My Submissions</h2>
-          <p style="margin:4px 0 0;font-size:13px;color:var(--on-surface-variant);">Track approval status and reviewer remarks.</p>
+          <p style="margin:4px 0 0;font-size:13px;color:var(--on-surface-variant);">Track approval status and reviewer remarks in tile view.</p>
         </div>
-        <span class="pill pill-neutral font-mono">${list.length} items</span>
+        <span class="pill pill-neutral font-mono">${list.length} tiles</span>
       </div>
       <input id="facultySearchInput" class="input" type="search" value="${esc(state.facultySearch)}" placeholder="Search title, journal, or category">
       <div class="chip-row">
         ${filters.map(([k, l]) => `<button class="chip ${state.facultyStatusFilter === k ? "active" : ""}" type="button" data-fstatus="${k}">${esc(l)}</button>`).join("")}
       </div>
-      <div class="activity-list">
-        ${list.length ? list.map((r) => renderActivityCard(r, false, false)).join("") : renderEmpty("Try adjusting your search or status filter.")}
+      <div class="tiles-grid">
+        ${list.length ? list.map((r) => renderActivityTile(r, false, false)).join("") : renderEmpty("Try adjusting your search or status filter.")}
       </div>
     `;
   }
 
   function renderAdminHome() {
+    const fac = getFacultyById(state.session.facultyId);
     const submitted = state.activities.filter(
       (a) => a.status !== "DRAFT" && (state.selectedMonth === "All Months" || a.academicMonth === state.selectedMonth),
     );
@@ -603,11 +644,11 @@
     return `
       <section class="hero-banner">
         <div class="hero-left">
-          <div class="avatar" style="background:${esc(state.session.color)}22;color:${esc(state.session.color)};border:2px solid ${esc(state.session.color)};">GP</div>
+          ${renderAvatarHtml(state.session.facultyName, state.session.color, fac?.photoUrl || state.session.photoUrl || "")}
           <div>
             <span class="pill pill-primary font-mono">DIRECTOR · ${esc(state.session.facultyId)}</span>
             <h2>School Overview</h2>
-            <p>${esc(state.session.facultyName)} · Reviewing AY 2026–2027 submissions</p>
+            <p>${esc(state.session.facultyName)} · Official ASCO Directory (${FACULTY_DIRECTORY.length} Faculty)</p>
           </div>
         </div>
         <button class="btn btn-primary" type="button" data-nav="admin_reviews">
@@ -618,10 +659,10 @@
       ${renderMonthChips()}
 
       <div class="kpi-grid">
-        ${renderKpi("Faculty Directory", FACULTY_DIRECTORY.length, "ASCO-01 to ASCO-40", "groups", "#0066CC")}
-        ${renderKpi("Submissions", submitted.length, "Excluding drafts", "assessment", "#5856D6")}
-        ${renderKpi("Pending Review", pending.length, pending.length ? "Needs action" : "Queue cleared", "pending_actions", "#B45309")}
-        ${renderKpi("Approval Rate", `${rate}%`, `${approvedCount} approved`, "check_circle", "#15803D")}
+        ${renderKpi("Official Faculty", FACULTY_DIRECTORY.length, "Amity Noida ASCO", "groups", "#66B2FF")}
+        ${renderKpi("Submissions", submitted.length, "Excluding drafts", "assessment", "#A5A4F3")}
+        ${renderKpi("Pending Review", pending.length, pending.length ? "Needs action" : "Queue cleared", "pending_actions", "#FCD34D")}
+        ${renderKpi("Approval Rate", `${rate}%`, `${approvedCount} approved`, "check_circle", "#86EFAC")}
       </div>
 
       <section class="apple-tile section-card">
@@ -651,8 +692,8 @@
         <button class="btn btn-ghost" type="button" data-nav="admin_reviews">Full Queue <span class="material-symbols-outlined" style="font-size:16px;">arrow_forward</span></button>
       </div>
 
-      <div class="activity-list">
-        ${pending.length ? pending.slice(0, 4).map((r) => renderActivityCard(r, true, false)).join("") : renderEmpty("All faculty submissions for this period have been reviewed.")}
+      <div class="tiles-grid">
+        ${pending.length ? pending.slice(0, 6).map((r) => renderActivityTile(r, true, true)).join("") : renderEmpty("All faculty submissions for this period have been reviewed.")}
       </div>
     `;
   }
@@ -683,7 +724,7 @@
           <h2 class="font-display" style="margin:0;font-size:24px;">Review Queue</h2>
           <p style="margin:4px 0 0;font-size:13px;color:var(--on-surface-variant);">Approve verified entries or request revisions with remarks.</p>
         </div>
-        <span class="pill pill-neutral font-mono">${list.length} items</span>
+        <span class="pill pill-neutral font-mono">${list.length} tiles</span>
       </div>
       <input id="adminSearchInput" class="input" type="search" value="${esc(state.adminSearch)}" placeholder="Search faculty, ID, title, or category">
       <div class="chip-row">
@@ -694,8 +735,8 @@
           })
           .join("")}
       </div>
-      <div class="activity-list">
-        ${list.length ? list.map((r) => renderActivityCard(r, true, true)).join("") : renderEmpty("No submissions match your current review filter.")}
+      <div class="tiles-grid">
+        ${list.length ? list.map((r) => renderActivityTile(r, true, true)).join("") : renderEmpty("No submissions match your current review filter.")}
       </div>
     `;
   }
@@ -711,34 +752,33 @@
           m.id.toLowerCase().includes(q) ||
           m.specialization.toLowerCase().includes(q)),
     );
-    const designations = ["All", "Director", "Professor", "Associate Prof.", "Assistant Prof."];
+    const designations = [
+      "All",
+      "Professor & Director",
+      "Professor",
+      "Associate Professor",
+      "Assistant Professor-III",
+      "Assistant Professor-II",
+      "Assistant Professor-I",
+    ];
 
     return `
       <div class="section-header">
         <div>
-          <h2 class="font-display" style="margin:0;font-size:24px;">Faculty Directory</h2>
-          <p style="margin:4px 0 0;font-size:13px;color:var(--on-surface-variant);">Amity School of Communication · ${FACULTY_DIRECTORY.length} Members</p>
+          <h2 class="font-display" style="margin:0;font-size:24px;">Faculty Photo Tiles</h2>
+          <p style="margin:4px 0 0;font-size:13px;color:var(--on-surface-variant);">Official Amity School of Communication, Noida · ${FACULTY_DIRECTORY.length} Faculty Members</p>
         </div>
         <span class="pill pill-neutral font-mono">${filtered.length} shown</span>
       </div>
-      <input id="dirSearchInput" class="input" type="search" value="${esc(state.directorySearch)}" placeholder="Search name, ID, email, or specialization">
+      <input id="dirSearchInput" class="input" type="search" value="${esc(state.directorySearch)}" placeholder="Search name, ID, email, or research area">
       <div class="chip-row">
         ${designations.map((d) => `<button class="chip ${state.directoryDesignation === d ? "active" : ""}" type="button" data-desig="${esc(d)}">${esc(d)}</button>`).join("")}
       </div>
-      <div class="directory-grid">
+      <div class="faculty-tiles-grid">
         ${filtered
           .map((m) => {
             const count = state.activities.filter((a) => a.facultyId === m.id && a.status !== "DRAFT").length;
-            return `
-              <article class="apple-tile faculty-card" data-open-faculty="${esc(m.id)}">
-                <div class="avatar sm" style="background:${esc(m.color)}22;color:${esc(m.color)};border:1.5px solid ${esc(m.color)}55;">${esc(getInitials(m.name))}</div>
-                <div class="faculty-info">
-                  <h4>${esc(m.name)} <span class="font-mono" style="font-size:11px;color:var(--on-surface-variant);">${esc(m.id)}</span></h4>
-                  <p>${esc(m.designation)} · ${esc(m.specialization)}</p>
-                  <p class="font-mono" style="color:var(--primary);font-size:11px;">${esc(m.email)}</p>
-                </div>
-                <span class="pill ${count ? "pill-primary" : "pill-neutral"} font-mono">${count}</span>
-              </article>`;
+            return renderFacultyPhotoTile(m, "data-open-faculty", `${count} log${count === 1 ? "" : "s"}`);
           })
           .join("")}
       </div>
@@ -747,57 +787,50 @@
 
   function renderProfile() {
     const s = state.session;
+    const fac = getFacultyById(s.facultyId);
     const scoped = s.role === "admin" ? state.activities : state.activities.filter((a) => a.facultyId === s.facultyId);
     const approved = scoped.filter((a) => a.status === "APPROVED").length;
     const pending = scoped.filter((a) => a.status === "PENDING").length;
 
     return `
-      <h2 class="font-display" style="margin:0;font-size:24px;">Account & Settings</h2>
-      <section class="apple-tile section-card">
-        <div style="display:flex;align-items:center;gap:14px;">
-          <div class="avatar" style="background:${esc(s.color)}22;color:${esc(s.color)};border:2px solid ${esc(s.color)};">${esc(getInitials(s.facultyName))}</div>
-          <div>
-            <h3 style="margin:0;font-size:18px;">${esc(s.facultyName)}</h3>
-            <p style="margin:2px 0;font-size:13px;color:var(--primary);">${esc(s.role === "admin" ? "Admin" : "Faculty")} · ${esc(s.designation)}</p>
-            <p class="font-mono" style="margin:0;font-size:12px;color:var(--on-surface-variant);">${esc(s.facultyId)} · ${esc(s.email)}</p>
+      <h2 class="font-display" style="margin:0;font-size:24px;">Account & Export</h2>
+      <div class="profile-grid">
+        <section class="apple-tile section-card">
+          <div style="display:flex;align-items:center;gap:14px;">
+            ${renderAvatarHtml(s.facultyName, s.color, fac?.photoUrl || s.photoUrl || "")}
+            <div>
+              <h3 style="margin:0;font-size:18px;">${esc(s.facultyName)}</h3>
+              <p style="margin:2px 0;font-size:13px;color:var(--primary);">${esc(s.role === "admin" ? "Admin" : "Faculty")} · ${esc(s.designation)}</p>
+              <p class="font-mono" style="margin:0;font-size:12px;color:var(--on-surface-variant);">${esc(s.facultyId)} · ${esc(s.email)}</p>
+            </div>
           </div>
-        </div>
-        <div style="display:grid;grid-template-columns:repeat(3,1fr);text-align:center;padding-top:14px;border-top:1px solid var(--outline-variant);">
-          <div><div class="font-mono" style="font-size:22px;font-weight:600;">${scoped.length}</div><div style="font-size:12px;color:var(--on-surface-variant);">Total</div></div>
-          <div><div class="font-mono" style="font-size:22px;font-weight:600;">${approved}</div><div style="font-size:12px;color:var(--on-surface-variant);">Approved</div></div>
-          <div><div class="font-mono" style="font-size:22px;font-weight:600;">${pending}</div><div style="font-size:12px;color:var(--on-surface-variant);">Pending</div></div>
-        </div>
-      </section>
+          <div class="kpi-grid" style="grid-template-columns:repeat(3,1fr);">
+            <div class="category-tile" style="text-align:center;"><div class="font-mono" style="font-size:22px;font-weight:600;">${scoped.length}</div><div style="font-size:11px;color:var(--on-surface-variant);">Total</div></div>
+            <div class="category-tile" style="text-align:center;"><div class="font-mono" style="font-size:22px;font-weight:600;color:var(--success);">${approved}</div><div style="font-size:11px;color:var(--on-surface-variant);">Approved</div></div>
+            <div class="category-tile" style="text-align:center;"><div class="font-mono" style="font-size:22px;font-weight:600;color:var(--warning);">${pending}</div><div style="font-size:11px;color:var(--on-surface-variant);">Pending</div></div>
+          </div>
+        </section>
 
-      <section class="apple-tile section-card">
-        <h3 style="margin:0;font-size:16px;">Appearance</h3>
-        <div class="chip-row">
-          ${["light", "dark", "system"]
-            .map((mode) => `<button class="chip ${state.theme === mode ? "active" : ""}" type="button" data-theme-mode="${mode}" style="text-transform:capitalize;">${mode}</button>`)
-            .join("")}
-        </div>
-      </section>
-
-      <section class="apple-tile section-card">
-        <h3 style="margin:0;font-size:16px;">Data & Export</h3>
-        <p style="margin:0;font-size:13px;color:var(--on-surface-variant);">Entries and session credentials persist locally in your browser via localStorage.</p>
-        <div style="display:flex;flex-wrap:wrap;gap:10px;">
-          <button class="btn btn-outline" type="button" id="copyReportBtn">
-            <span class="material-symbols-outlined" style="font-size:18px;">content_copy</span>Copy Summary Report
+        <section class="apple-tile section-card">
+          <h3 style="margin:0;font-size:16px;">Data & Export</h3>
+          <p style="margin:0;font-size:13px;color:var(--on-surface-variant);">Entries persist locally in your browser. Theme is locked to dark mode in tiles format.</p>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;">
+            <button class="btn btn-outline" type="button" id="copyReportBtn">
+              <span class="material-symbols-outlined" style="font-size:18px;">content_copy</span>Copy Summary
+            </button>
+            <button class="btn btn-outline" type="button" id="exportCsvBtn">
+              <span class="material-symbols-outlined" style="font-size:18px;">download</span>Export CSV
+            </button>
+            <a class="btn btn-outline" href="/asco-portal-debug.apk" download>
+              <span class="material-symbols-outlined" style="font-size:18px;">android</span>Android APK
+            </a>
+            ${s.role === "admin" ? `<button class="btn btn-outline" type="button" id="resetDataBtn"><span class="material-symbols-outlined" style="font-size:18px;">restart_alt</span>Restore Defaults</button>` : ""}
+          </div>
+          <button class="btn btn-danger-soft" type="button" id="signOutBtn" style="align-self:flex-start;margin-top:auto;">
+            <span class="material-symbols-outlined" style="font-size:18px;">logout</span>Sign Out
           </button>
-          <button class="btn btn-outline" type="button" id="exportCsvBtn">
-            <span class="material-symbols-outlined" style="font-size:18px;">download</span>Export CSV
-          </button>
-          <a class="btn btn-outline" href="/asco-portal-debug.apk" download>
-            <span class="material-symbols-outlined" style="font-size:18px;">android</span>Download Android APK
-          </a>
-          ${s.role === "admin" ? `<button class="btn btn-outline" type="button" id="resetDataBtn"><span class="material-symbols-outlined" style="font-size:18px;">restart_alt</span>Restore Sample Data</button>` : ""}
-        </div>
-      </section>
-
-      <button class="btn btn-danger-soft" type="button" id="signOutBtn" style="align-self:flex-start;">
-        <span class="material-symbols-outlined" style="font-size:18px;">logout</span>Sign Out
-      </button>
+        </section>
+      </div>
     `;
   }
 
@@ -806,6 +839,7 @@
     const rec = state.activities.find((a) => a.id === Number(id));
     if (!rec) return;
     const cat = getCategory(rec.categoryId);
+    const fac = getFacultyById(rec.facultyId);
     const isAdmin = state.session.role === "admin";
 
     openModal(`
@@ -817,17 +851,19 @@
         </div>
       </div>
       <h3 class="font-display" style="margin:0;font-size:21px;">${esc(rec.title)}</h3>
-      <div style="display:flex;align-items:center;gap:8px;font-size:13px;">
-        <span class="dot" style="background:${esc(rec.facultyColor)};"></span>
-        <strong>${esc(rec.facultyName)}</strong>
-        <span style="color:var(--on-surface-variant);">· ${esc(rec.facultyDesignation)} (${esc(rec.facultyId)})</span>
+      <div style="display:flex;align-items:center;gap:10px;font-size:13px;">
+        ${renderAvatarHtml(rec.facultyName, rec.facultyColor, fac?.photoUrl || "", "sm")}
+        <div>
+          <strong>${esc(rec.facultyName)}</strong>
+          <div style="color:var(--on-surface-variant);font-size:12px;">${esc(rec.facultyDesignation)} · <span class="font-mono">${esc(rec.facultyId)}</span></div>
+        </div>
       </div>
       <div class="detail-grid">
-        <div class="detail-row"><span>Venue / Journal</span><span>${esc(rec.venueOrJournal)}</span></div>
-        <div class="detail-row"><span>Role Performed</span><span>${esc(rec.rolePerformed)}</span></div>
-        <div class="detail-row"><span>Academic Month</span><span>${esc(rec.academicMonth)}</span></div>
-        <div class="detail-row"><span>Date</span><span class="font-mono">${esc(rec.activityDate)}</span></div>
-        <div class="detail-row"><span>Indexing / Level</span><span>${esc(rec.indexingLevel)}</span></div>
+        <div class="detail-tile"><span>Venue / Journal</span><span>${esc(rec.venueOrJournal)}</span></div>
+        <div class="detail-tile"><span>Role Performed</span><span>${esc(rec.rolePerformed)}</span></div>
+        <div class="detail-tile"><span>Academic Month</span><span>${esc(rec.academicMonth)}</span></div>
+        <div class="detail-tile"><span>Date</span><span class="font-mono">${esc(rec.activityDate)}</span></div>
+        <div class="detail-tile" style="grid-column:1 / -1;"><span>Indexing / Level</span><span>${esc(rec.indexingLevel)}</span></div>
       </div>
       <div>
         <div class="field-label" style="color:var(--on-surface-variant);margin-bottom:4px;">Summary & Outcomes</div>
@@ -1001,6 +1037,7 @@
       default:
         container.innerHTML = renderFacultyHome();
     }
+    hydratePhotoFallbacks(container);
   }
 
   function wireLogForm() {
@@ -1034,43 +1071,29 @@
     });
   }
 
-  function wireFacultySearch() {
-    el("facultySearchInput")?.addEventListener("input", (e) => {
-      state.facultySearch = e.target.value;
+  function wireSearchInput(id, key) {
+    el(id)?.addEventListener("input", (e) => {
+      state[key] = e.target.value;
       const pos = e.target.selectionStart;
       renderMain();
-      const input = el("facultySearchInput");
+      const input = el(id);
       if (input) {
         input.focus();
         input.setSelectionRange(pos, pos);
       }
     });
+  }
+
+  function wireFacultySearch() {
+    wireSearchInput("facultySearchInput", "facultySearch");
   }
 
   function wireAdminSearch() {
-    el("adminSearchInput")?.addEventListener("input", (e) => {
-      state.adminSearch = e.target.value;
-      const pos = e.target.selectionStart;
-      renderMain();
-      const input = el("adminSearchInput");
-      if (input) {
-        input.focus();
-        input.setSelectionRange(pos, pos);
-      }
-    });
+    wireSearchInput("adminSearchInput", "adminSearch");
   }
 
   function wireDirSearch() {
-    el("dirSearchInput")?.addEventListener("input", (e) => {
-      state.directorySearch = e.target.value;
-      const pos = e.target.selectionStart;
-      renderMain();
-      const input = el("dirSearchInput");
-      if (input) {
-        input.focus();
-        input.setSelectionRange(pos, pos);
-      }
-    });
+    wireSearchInput("dirSearchInput", "directorySearch");
   }
 
   function wireProfileActions() {
@@ -1080,13 +1103,13 @@
       saveJson(STORAGE_KEYS.activities, state.activities);
       renderNav();
       renderMain();
-      showToast("Sample AY 2026–2027 data restored");
+      showToast("Official AY 2026–2027 data restored");
     });
     el("copyReportBtn")?.addEventListener("click", async () => {
       const s = state.session;
       const scoped = s.role === "admin" ? state.activities : state.activities.filter((a) => a.facultyId === s.facultyId);
       const lines = [
-        `ASCO Faculty Activity Summary (AY 2026–2027)`,
+        "ASCO Faculty Activity Summary (AY 2026–2027)",
         `Generated by: ${s.facultyName} (${s.facultyId})`,
         `Total: ${scoped.length} | Approved: ${scoped.filter((a) => a.status === "APPROVED").length} | Pending: ${scoped.filter((a) => a.status === "PENDING").length}`,
         "",
@@ -1121,7 +1144,7 @@
   }
 
   function renderApp() {
-    applyTheme();
+    document.documentElement.setAttribute("data-theme", "dark");
     if (!state.session) {
       el("loginView").hidden = false;
       el("workspaceView").hidden = true;
@@ -1139,7 +1162,7 @@
   /* ---------------- GLOBAL EVENT BINDINGS ---------------- */
   el("roleFacultyBtn").addEventListener("click", () => selectLoginRole("faculty"));
   el("roleAdminBtn").addEventListener("click", () => selectLoginRole("admin"));
-  el("quickFacultyBtn").addEventListener("click", () => fillDemo("faculty", "ASCO-04"));
+  el("quickFacultyBtn").addEventListener("click", () => fillDemo("faculty", "ASCO-02"));
   el("quickAdminBtn").addEventListener("click", () => fillDemo("admin", "ASCO-01"));
   el("loginForm").addEventListener("submit", handleLoginSubmit);
   el("togglePasswordBtn").addEventListener("click", () => {
@@ -1149,8 +1172,6 @@
     el("eyeIcon").textContent = isPw ? "visibility_off" : "visibility";
   });
   el("openLoginDirectoryBtn").addEventListener("click", openLoginDirectoryModal);
-  el("loginThemeToggle").addEventListener("click", toggleTheme);
-  el("workspaceThemeToggle").addEventListener("click", toggleTheme);
 
   el("modalRoot").addEventListener("click", (e) => {
     if (e.target === el("modalRoot") || e.target.closest("[data-close-modal]")) {
@@ -1202,12 +1223,6 @@
       return;
     }
 
-    const themeBtn = e.target.closest("[data-theme-mode]");
-    if (themeBtn) {
-      setThemeMode(themeBtn.dataset.themeMode);
-      return;
-    }
-
     const quickApprove = e.target.closest("[data-quick-approve]");
     if (quickApprove) {
       e.stopPropagation();
@@ -1217,7 +1232,7 @@
 
     const pickMember = e.target.closest("[data-pick-member]");
     if (pickMember) {
-      const member = FACULTY_DIRECTORY.find((m) => m.id === pickMember.dataset.pickMember);
+      const member = getFacultyById(pickMember.dataset.pickMember);
       if (member) {
         fillDemo(member.isAdmin ? "admin" : "faculty", member.id);
         closeModal();
@@ -1233,27 +1248,29 @@
 
     const openFac = e.target.closest("[data-open-faculty]");
     if (openFac) {
-      const member = FACULTY_DIRECTORY.find((m) => m.id === openFac.dataset.openFaculty);
+      const member = getFacultyById(openFac.dataset.openFaculty);
       if (!member) return;
       const recs = state.activities.filter((a) => a.facultyId === member.id && a.status !== "DRAFT");
       openModal(`
         <div class="section-header">
           <div style="display:flex;align-items:center;gap:12px;">
-            <div class="avatar sm" style="background:${esc(member.color)}22;color:${esc(member.color)};border:1.5px solid ${esc(member.color)};">${esc(getInitials(member.name))}</div>
+            ${renderAvatarHtml(member.name, member.color, member.photoUrl)}
             <div>
               <h3 style="margin:0;">${esc(member.name)}</h3>
               <p class="font-mono" style="margin:2px 0 0;font-size:12px;color:var(--on-surface-variant);">${esc(member.id)} · ${esc(member.designation)}</p>
+              <a href="${esc(member.profileUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:12px;color:var(--primary);text-decoration:none;">View official Amity profile ↗</a>
             </div>
           </div>
           <button class="icon-btn" type="button" data-close-modal aria-label="Close"><span class="material-symbols-outlined">close</span></button>
         </div>
-        <p style="margin:0;font-size:13px;color:var(--primary);">${esc(member.specialization)}</p>
-        <div class="activity-list" style="max-height:380px;overflow-y:auto;">
-          ${recs.length ? recs.map((r) => renderActivityCard(r, false, false)).join("") : renderEmpty(`No submitted activities logged yet for ${member.name}.`)}
+        <p style="margin:0;font-size:13px;color:var(--on-surface-variant);">${esc(member.specialization)}</p>
+        <div class="tiles-grid" style="max-height:46vh;overflow-y:auto;">
+          ${recs.length ? recs.map((r) => renderActivityTile(r, false, state.session.role === "admin")).join("") : renderEmpty(`No submitted activities logged yet for ${member.name}.`)}
         </div>
       `);
     }
   });
 
+  hydrateQuickFillPhotos();
   renderApp();
 })();

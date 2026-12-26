@@ -134,6 +134,8 @@ fun FacultyAvatar(
     initials: String,
     colorHex: Long,
     size: Dp = 40.dp,
+    photoUrl: String? = null,
+    contentDescription: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val bgColor = Color(colorHex)
@@ -151,6 +153,17 @@ fun FacultyAvatar(
             color = bgColor,
             maxLines = 1,
         )
+        if (!photoUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = photoUrl,
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.TopCenter,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape),
+            )
+        }
     }
 }
 
@@ -265,6 +278,7 @@ fun DashboardHeroBanner(
     subtitle: String,
     initials: String,
     accentColorHex: Long,
+    photoUrl: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val previewPainter = if (LocalInspectionMode.current) {
@@ -322,6 +336,8 @@ fun DashboardHeroBanner(
                         initials = initials,
                         colorHex = accentColorHex,
                         size = 54.dp,
+                        photoUrl = photoUrl,
+                        contentDescription = title,
                     )
                 }
                 Column(

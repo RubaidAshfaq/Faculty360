@@ -14,12 +14,12 @@
     <string name="action_sign_in_faculty">Sign In as Faculty</string>
     <string name="action_sign_in_admin">Sign In as Admin</string>
     <string name="login_error_invalid">Invalid credentials for the selected role. Use the quick-fill tiles below for testing.</string>
-    <string name="quick_fill_title">ASCO Quick-Fill Accounts (40 Faculty Directory)</string>
+    <string name="quick_fill_title">ASCO Quick-Fill Accounts (26 Official Faculty)</string>
     <string name="footer_title">Amity School of Communication, Noida · Faculty Academic Activity Portal</string>
     <string name="footer_subtitle">Role-based access · Persistent local store</string>
     <string name="toggle_password_visibility">Toggle password visibility</string>
     <string name="toggle_theme">Toggle color theme</string>
-    <string name="browse_directory">Browse 40-faculty directory</string>
+    <string name="browse_directory">Browse all 26 faculty tiles</string>
     <string name="nav_dashboard">Overview</string>
     <string name="nav_log_activity">Log Activity</string>
     <string name="nav_submissions">Submissions</string>

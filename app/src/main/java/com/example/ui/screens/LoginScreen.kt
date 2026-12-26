@@ -81,6 +81,7 @@ import com.example.R
 import com.example.data.FacultyMember
 import com.example.data.UserRole
 import com.example.ui.LoginFormState
+import com.example.ui.components.FacultyAvatar
 import com.example.ui.components.ThemeToggleButton
 import com.example.ui.theme.AscoMonoMedium
 import com.example.ui.theme.AscoMonoSmall
@@ -445,11 +446,13 @@ fun LoginScreen(
                                         roleLabel = "Faculty · Professor",
                                         roleColor = MaterialTheme.colorScheme.primary,
                                         dotColor = FacultyRoseAccent,
-                                        name = "Dr. Priya Sachdeva",
+                                        name = "Prof. (Dr.) Priya Sachdeva",
                                         email = "psachdeva@amity.edu",
-                                        selected = formState.selectedFacultyId == "ASCO-04" &&
+                                        photoUrl = directory.firstOrNull { it.id == "ASCO-02" }?.photoUrl,
+                                        initials = "PS",
+                                        selected = formState.selectedFacultyId == "ASCO-02" &&
                                             formState.selectedRole == UserRole.FACULTY,
-                                        onClick = { onFillDemo(UserRole.FACULTY, "ASCO-04") },
+                                        onClick = { onFillDemo(UserRole.FACULTY, "ASCO-02") },
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .testTag("quick_fill_faculty"),
@@ -458,8 +461,10 @@ fun LoginScreen(
                                         roleLabel = "Admin · Director",
                                         roleColor = MaterialTheme.colorScheme.secondary,
                                         dotColor = FacultyCobaltAccent,
-                                        name = "Dr. Gagan Prakash",
+                                        name = "Prof. (Dr.) Gagan Prakash",
                                         email = "director.asco@amity.edu",
+                                        photoUrl = directory.firstOrNull { it.id == "ASCO-01" }?.photoUrl,
+                                        initials = "GP",
                                         selected = formState.selectedFacultyId == "ASCO-01" &&
                                             formState.selectedRole == UserRole.ADMIN,
                                         onClick = { onFillDemo(UserRole.ADMIN, "ASCO-01") },
@@ -477,11 +482,13 @@ fun LoginScreen(
                                         roleLabel = "Faculty · Professor",
                                         roleColor = MaterialTheme.colorScheme.primary,
                                         dotColor = FacultyRoseAccent,
-                                        name = "Dr. Priya Sachdeva",
+                                        name = "Prof. (Dr.) Priya Sachdeva",
                                         email = "psachdeva@amity.edu",
-                                        selected = formState.selectedFacultyId == "ASCO-04" &&
+                                        photoUrl = directory.firstOrNull { it.id == "ASCO-02" }?.photoUrl,
+                                        initials = "PS",
+                                        selected = formState.selectedFacultyId == "ASCO-02" &&
                                             formState.selectedRole == UserRole.FACULTY,
-                                        onClick = { onFillDemo(UserRole.FACULTY, "ASCO-04") },
+                                        onClick = { onFillDemo(UserRole.FACULTY, "ASCO-02") },
                                         modifier = Modifier
                                             .weight(1f)
                                             .testTag("quick_fill_faculty"),
@@ -490,8 +497,10 @@ fun LoginScreen(
                                         roleLabel = "Admin · Director",
                                         roleColor = MaterialTheme.colorScheme.secondary,
                                         dotColor = FacultyCobaltAccent,
-                                        name = "Dr. Gagan Prakash",
+                                        name = "Prof. (Dr.) Gagan Prakash",
                                         email = "director.asco@amity.edu",
+                                        photoUrl = directory.firstOrNull { it.id == "ASCO-01" }?.photoUrl,
+                                        initials = "GP",
                                         selected = formState.selectedFacultyId == "ASCO-01" &&
                                             formState.selectedRole == UserRole.ADMIN,
                                         onClick = { onFillDemo(UserRole.ADMIN, "ASCO-01") },
@@ -612,6 +621,8 @@ private fun QuickFillAccountTile(
     dotColor: Color,
     name: String,
     email: String,
+    photoUrl: String? = null,
+    initials: String = "AS",
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -636,33 +647,47 @@ private fun QuickFillAccountTile(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(9.dp)
-                        .clip(CircleShape)
-                        .background(dotColor),
+                FacultyAvatar(
+                    initials = initials,
+                    colorHex = if (dotColor == FacultyRoseAccent) 0xFFD92D6B else 0xFF0066CC,
+                    size = 34.dp,
+                    photoUrl = photoUrl,
+                    contentDescription = name,
                 )
-                Text(
-                    text = roleLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = roleColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(dotColor),
+                        )
+                        Text(
+                            text = roleLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = roleColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(
+                        text = name,
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-            Text(
-                text = name,
-                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
             Text(
                 text = email,
                 style = AscoMonoSmall,
@@ -706,7 +731,7 @@ private fun DirectoryPickerSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "ASCO 40-Faculty Directory",
+                text = "Official ASCO Faculty (${directory.size})",
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -738,11 +763,12 @@ private fun DirectoryPickerSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(10.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(member.colorHex)),
+                            FacultyAvatar(
+                                initials = member.initials,
+                                colorHex = member.colorHex,
+                                size = 40.dp,
+                                photoUrl = member.photoUrl,
+                                contentDescription = member.name,
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(

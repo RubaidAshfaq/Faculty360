@@ -128,6 +128,8 @@ fun ProfileScreen(
                                 initials = initials,
                                 colorHex = session.colorHex,
                                 size = 56.dp,
+                                photoUrl = session.photoUrl,
+                                contentDescription = session.facultyName,
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(

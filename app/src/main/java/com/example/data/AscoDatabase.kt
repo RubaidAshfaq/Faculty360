@@ -5,7 +5,7 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 
-@Database(entities = [ActivityRecord::class], version = 1, exportSchema = false)
+@Database(entities = [ActivityRecord::class], version = 2, exportSchema = false)
 abstract class AscoDatabase : RoomDatabase() {
     abstract fun activityDao(): ActivityDao
 
@@ -19,7 +19,10 @@ abstract class AscoDatabase : RoomDatabase() {
                     context.applicationContext,
                     AscoDatabase::class.java,
                     "asco_portal.db",
-                ).build().also { INSTANCE = it }
+                )
+                    .fallbackToDestructiveMigration(dropAllTables = true)
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
     }

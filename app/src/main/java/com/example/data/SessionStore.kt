@@ -22,6 +22,7 @@ class SessionStore(private val context: Context) {
         val FACULTY_NAME = stringPreferencesKey("faculty_name")
         val DESIGNATION = stringPreferencesKey("designation")
         val COLOR_HEX = longPreferencesKey("color_hex")
+        val PHOTO_URL = stringPreferencesKey("photo_url")
         val LOGGED_IN_AT = longPreferencesKey("logged_in_at")
         val THEME_MODE = stringPreferencesKey("theme_mode")
     }
@@ -33,6 +34,7 @@ class SessionStore(private val context: Context) {
         val facultyName = prefs[Keys.FACULTY_NAME] ?: return@map null
         val designation = prefs[Keys.DESIGNATION] ?: "Faculty"
         val colorHex = prefs[Keys.COLOR_HEX] ?: 0xFF0066CC
+        val photoUrl = prefs[Keys.PHOTO_URL] ?: FacultyDirectory.findById(facultyId)?.photoUrl.orEmpty()
         val loggedInAt = prefs[Keys.LOGGED_IN_AT] ?: 0L
         UserSession(
             role = role,
@@ -41,6 +43,7 @@ class SessionStore(private val context: Context) {
             facultyName = facultyName,
             designation = designation,
             colorHex = colorHex,
+            photoUrl = photoUrl,
             loggedInAtMillis = loggedInAt,
         )
     }
@@ -61,6 +64,7 @@ class SessionStore(private val context: Context) {
             prefs[Keys.FACULTY_NAME] = session.facultyName
             prefs[Keys.DESIGNATION] = session.designation
             prefs[Keys.COLOR_HEX] = session.colorHex
+            prefs[Keys.PHOTO_URL] = session.photoUrl
             prefs[Keys.LOGGED_IN_AT] = session.loggedInAtMillis
         }
     }
@@ -73,6 +77,7 @@ class SessionStore(private val context: Context) {
             prefs.remove(Keys.FACULTY_NAME)
             prefs.remove(Keys.DESIGNATION)
             prefs.remove(Keys.COLOR_HEX)
+            prefs.remove(Keys.PHOTO_URL)
             prefs.remove(Keys.LOGGED_IN_AT)
         }
     }

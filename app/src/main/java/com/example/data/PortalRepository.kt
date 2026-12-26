@@ -86,6 +86,7 @@ class PortalRepository(
                 facultyName = admin.name,
                 designation = admin.designation,
                 colorHex = admin.colorHex,
+                photoUrl = admin.photoUrl,
             )
         } else {
             val faculty = match ?: return null
@@ -96,6 +97,7 @@ class PortalRepository(
                 facultyName = faculty.name,
                 designation = faculty.designation,
                 colorHex = faculty.colorHex,
+                photoUrl = faculty.photoUrl,
             )
         }
     }

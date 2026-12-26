@@ -120,6 +120,7 @@ fun FacultyDashboardScreen(
                     subtitle = "${session.designation} · ${session.department}",
                     initials = initials,
                     accentColorHex = session.colorHex,
+                    photoUrl = session.photoUrl,
                 )
             }
 

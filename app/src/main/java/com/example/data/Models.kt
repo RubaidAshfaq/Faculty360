@@ -58,10 +58,13 @@ data class FacultyMember(
     val specialization: String,
     val colorHex: Long,
     val isAdmin: Boolean = false,
+    val photoUrl: String = "",
+    val profileUrl: String = "",
 ) {
     val initials: String
         get() {
             val cleaned = name
+                .replace("Prof. (Dr.) ", "")
                 .replace("Dr. ", "")
                 .replace("Prof. ", "")
                 .replace("Ms. ", "")
@@ -113,6 +116,7 @@ data class UserSession(
     val designation: String,
     val department: String = "Amity School of Communication, Noida",
     val colorHex: Long,
+    val photoUrl: String = "",
     val loggedInAtMillis: Long = System.currentTimeMillis(),
 )
 

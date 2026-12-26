@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,9 +39,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.data.ActivityRecord
 import com.example.data.ActivityStatus
 import com.example.data.FacultyMember
@@ -62,7 +68,15 @@ fun AdminDirectoryScreen(
     var selectedFaculty by remember { mutableStateOf<FacultyMember?>(null) }
     var selectedRecord by remember { mutableStateOf<ActivityRecord?>(null) }
 
-    val designations = listOf("All", "Director", "Professor", "Associate Prof.", "Assistant Prof.")
+    val designations = listOf(
+        "All",
+        "Professor & Director",
+        "Professor",
+        "Associate Professor",
+        "Assistant Professor-III",
+        "Assistant Professor-II",
+        "Assistant Professor-I",
+    )
 
     val filtered = remember(directory, searchQuery, designationFilter) {
         directory.filter { member ->
@@ -82,6 +96,8 @@ fun AdminDirectoryScreen(
             .eachCount()
     }
 
+    val rows = remember(filtered) { filtered.chunked(2) }
+
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
@@ -89,9 +105,9 @@ fun AdminDirectoryScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 920.dp),
+                .widthIn(max = 960.dp),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
                 Row(
@@ -106,7 +122,7 @@ fun AdminDirectoryScreen(
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = "Amity School of Communication · ${directory.size} Members",
+                            text = "Official ASCO Noida · ${directory.size} Faculty Members",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -123,7 +139,7 @@ fun AdminDirectoryScreen(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search name, ID, email, or specialization") },
+                    placeholder = { Text("Search name, ID, email, or research area") },
                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                     trailingIcon = {
                         if (searchQuery.isNotEmpty()) {
@@ -158,78 +174,24 @@ fun AdminDirectoryScreen(
                 }
             }
 
-            items(filtered, key = { it.id }) { member ->
-                val submissionCount = countsByFaculty[member.id] ?: 0
-                AscoTileCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("directory_card_${member.id}"),
-                    onClick = { selectedFaculty = member },
+            items(rows) { pair ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        FacultyAvatar(
-                            initials = member.initials,
-                            colorHex = member.colorHex,
-                            size = 44.dp,
+                    pair.forEach { member ->
+                        val submissionCount = countsByFaculty[member.id] ?: 0
+                        FacultyPhotoTileCard(
+                            member = member,
+                            submissionCount = submissionCount,
+                            onClick = { selectedFaculty = member },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("directory_card_${member.id}"),
                         )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Text(
-                                    text = member.name,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = member.id,
-                                    style = AscoMonoSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Text(
-                                text = "${member.designation} · ${member.specialization}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = member.email,
-                                style = AscoMonoSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Surface(
-                            color = if (submissionCount > 0) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                            },
-                            shape = RoundedCornerShape(999.dp),
-                        ) {
-                            Text(
-                                text = "$submissionCount",
-                                style = AscoMonoSmall,
-                                color = if (submissionCount > 0) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            )
-                        }
+                    }
+                    if (pair.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             }
@@ -256,6 +218,104 @@ fun AdminDirectoryScreen(
             onApprove = { remarks -> onReviewActivity(record, ActivityStatus.APPROVED, remarks) },
             onRequestRevision = { remarks -> onReviewActivity(record, ActivityStatus.NEEDS_REVISION, remarks) },
         )
+    }
+}
+
+@Composable
+private fun FacultyPhotoTileCard(
+    member: FacultyMember,
+    submissionCount: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val accent = Color(member.colorHex)
+    AscoTileCard(
+        modifier = modifier,
+        onClick = onClick,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .background(accent.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = member.initials,
+                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                    color = accent,
+                )
+                if (member.photoUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = member.photoUrl,
+                        contentDescription = member.name,
+                        contentScale = ContentScale.Crop,
+                        alignment = Alignment.TopCenter,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .padding(8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Surface(
+                        color = Color(0xCC111113),
+                        shape = RoundedCornerShape(999.dp),
+                    ) {
+                        Text(
+                            text = member.id,
+                            style = AscoMonoSmall,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                        )
+                    }
+                    Surface(
+                        color = if (submissionCount > 0) MaterialTheme.colorScheme.primary else Color(0xCC111113),
+                        shape = RoundedCornerShape(999.dp),
+                    ) {
+                        Text(
+                            text = "$submissionCount",
+                            style = AscoMonoSmall,
+                            color = if (submissionCount > 0) MaterialTheme.colorScheme.onPrimary else Color.White,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    text = member.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    minLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = member.designation,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = member.specialization,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 
@@ -287,7 +347,9 @@ private fun FacultyActivitiesSheet(
                 FacultyAvatar(
                     initials = member.initials,
                     colorHex = member.colorHex,
-                    size = 48.dp,
+                    size = 52.dp,
+                    photoUrl = member.photoUrl,
+                    contentDescription = member.name,
                 )
                 Column {
                     Text(
@@ -304,6 +366,8 @@ private fun FacultyActivitiesSheet(
                         text = member.specialization,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

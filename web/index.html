@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -22,18 +22,13 @@
           <p class="brand-subtitle">Amity University, Noida · Academic Portal</p>
         </div>
       </div>
-      <div style="display:flex;align-items:center;gap:8px;">
-        <span class="pill pill-neutral font-mono">AY 2026–2027</span>
-        <button id="loginThemeToggle" class="icon-btn" type="button" aria-label="Toggle color theme">
-          <span class="material-symbols-outlined" aria-hidden="true">dark_mode</span>
-        </button>
-      </div>
+      <span class="pill pill-neutral font-mono">AY 2026–2027</span>
     </header>
 
     <main class="login-main">
       <section class="apple-tile login-card" aria-label="Portal sign in">
         <div>
-          <span class="pill pill-primary">ASCO · Noida</span>
+          <span class="pill pill-primary">ASCO · Noida · Dark Portal</span>
           <h1>Faculty Activity Portal</h1>
           <p class="lead">Sign in with your Amity credentials to log academic activities, upload evidence, or review monthly submissions.</p>
         </div>
@@ -75,28 +70,38 @@
         </form>
 
         <div class="quick-fill-section">
-          <span class="field-label" style="color:var(--on-surface-variant);">ASCO Quick-Fill Accounts (40 Faculty Directory)</span>
+          <span class="field-label" style="color:var(--on-surface-variant);">ASCO Quick-Fill Accounts (26 Official Faculty)</span>
           <div class="quick-fill-grid">
             <button id="quickFacultyBtn" class="quick-card selected" type="button">
-              <div class="quick-role" style="color:var(--primary);">
-                <span class="dot" style="background:#D92D6B;"></span>
-                <span>Faculty · Professor</span>
+              <div style="display:flex;align-items:center;gap:10px;">
+                <div id="quickFacultyAvatar" class="avatar sm" style="border:1.5px solid #D92D6B;background:#D92D6B22;color:#D92D6B;">PS</div>
+                <div style="min-width:0;">
+                  <div class="quick-role" style="color:var(--primary);">
+                    <span class="dot" style="background:#D92D6B;"></span>
+                    <span>Faculty</span>
+                  </div>
+                  <p class="quick-name">Prof. (Dr.) Priya Sachdeva</p>
+                </div>
               </div>
-              <p class="quick-name">Dr. Priya Sachdeva</p>
               <p class="quick-email font-mono">psachdeva@amity.edu</p>
             </button>
             <button id="quickAdminBtn" class="quick-card admin" type="button">
-              <div class="quick-role" style="color:var(--secondary);">
-                <span class="dot" style="background:#0066CC;"></span>
-                <span>Admin · Director</span>
+              <div style="display:flex;align-items:center;gap:10px;">
+                <div id="quickAdminAvatar" class="avatar sm" style="border:1.5px solid #66B2FF;background:#66B2FF22;color:#66B2FF;">GP</div>
+                <div style="min-width:0;">
+                  <div class="quick-role" style="color:var(--secondary);">
+                    <span class="dot" style="background:#66B2FF;"></span>
+                    <span>Admin</span>
+                  </div>
+                  <p class="quick-name">Prof. (Dr.) Gagan Prakash</p>
+                </div>
               </div>
-              <p class="quick-name">Dr. Gagan Prakash</p>
               <p class="quick-email font-mono">director.asco@amity.edu</p>
             </button>
           </div>
           <button id="openLoginDirectoryBtn" class="btn btn-ghost" type="button" style="align-self:center;font-size:13px;">
-            <span class="material-symbols-outlined" aria-hidden="true" style="font-size:16px;">people</span>
-            Browse 40-faculty directory
+            <span class="material-symbols-outlined" aria-hidden="true" style="font-size:16px;">grid_view</span>
+            Browse all 26 faculty tiles
           </button>
         </div>
       </section>
@@ -104,7 +109,7 @@
 
     <footer class="login-footer">
       <span>Amity School of Communication, Noida · Faculty Academic Activity Portal</span>
-      <span>Role-based access · Persistent local store · <a href="/asco-portal-debug.apk" download>Android APK</a></span>
+      <span>Dark theme · Tiles view · <a href="/asco-portal-debug.apk" download>Android APK</a></span>
     </footer>
   </div>
 
@@ -118,15 +123,10 @@
         <strong class="font-display" style="font-size:16px;">ASCO Portal</strong>
         <span id="topRoleBadge" class="pill pill-primary font-mono">Faculty</span>
       </div>
-      <div style="display:flex;align-items:center;gap:6px;">
-        <a class="btn btn-outline" href="/asco-portal-debug.apk" download style="min-height:36px;padding:6px 12px;font-size:12px;">
-          <span class="material-symbols-outlined" aria-hidden="true" style="font-size:16px;">android</span>
-          <span>APK</span>
-        </a>
-        <button id="workspaceThemeToggle" class="icon-btn" type="button" aria-label="Toggle color theme">
-          <span class="material-symbols-outlined" aria-hidden="true">dark_mode</span>
-        </button>
-      </div>
+      <a class="btn btn-outline" href="/asco-portal-debug.apk" download style="min-height:36px;padding:6px 12px;font-size:12px;">
+        <span class="material-symbols-outlined" aria-hidden="true" style="font-size:16px;">android</span>
+        <span>APK</span>
+      </a>
     </header>
 
     <div class="workspace-body">

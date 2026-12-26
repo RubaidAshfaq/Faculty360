@@ -117,6 +117,7 @@ fun AdminDashboardScreen(
                     subtitle = "${session.facultyName} · Reviewing AY 2026–2027 submissions",
                     initials = "GP",
                     accentColorHex = session.colorHex,
+                    photoUrl = session.photoUrl,
                 )
             }
 
@@ -152,7 +153,7 @@ fun AdminDashboardScreen(
                         KpiMetricCard(
                             label = "Faculty Directory",
                             value = facultyCount.toString(),
-                            subtitle = "ASCO-01 to ASCO-40",
+                            subtitle = "ASCO-01 to ASCO-$facultyCount",
                             accentColor = cs.primary,
                             icon = Icons.Outlined.Groups,
                             modifier = Modifier.weight(1f),
