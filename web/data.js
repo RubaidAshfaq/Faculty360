@@ -399,17 +399,6 @@ const FACULTY_DIRECTORY = [
     color: "#38BDF8",
   },
   {
-    id: "ASCO-19",
-    amityId: "5231",
-    name: "Dr. Suvojit Bandopadhyaya",
-    designation: "Assistant Professor-II",
-    email: "sbandopadhyaya@amity.edu",
-    specialization: "Social Media & Extremism, Online Violence & Digital Radicalisation",
-    photoUrl: "https://www.amity.edu/imagehandler.ashx?file=backoffice_uploaddirectory%2fUploads%2fFaculty%2f5231_Suvojit.jpg",
-    profileUrl: "https://www.amity.edu/faculty-detail.aspx?facultyID=5231",
-    color: "#4ADE80",
-  },
-  {
     id: "ASCO-20",
     amityId: "5244",
     name: "Dr. Vidushi Negi",

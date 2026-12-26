@@ -7,7 +7,14 @@
   };
 
   const state = {
-    session: loadJson(STORAGE_KEYS.session, null),
+    session: (() => {
+      const s = loadJson(STORAGE_KEYS.session, null);
+      if (s && s.facultyId === "ASCO-19") {
+        localStorage.removeItem(STORAGE_KEYS.session);
+        return null;
+      }
+      return s;
+    })(),
     activities: loadActivities(),
     loginRole: "faculty",
     loginFacultyId: "ASCO-02",
@@ -49,7 +56,11 @@
 
   function loadActivities() {
     const saved = loadJson(STORAGE_KEYS.activities, null);
-    if (Array.isArray(saved) && saved.length > 0) return saved;
+    if (Array.isArray(saved) && saved.length > 0) {
+      const filtered = saved.filter((a) => a.facultyId !== "ASCO-19");
+      if (filtered.length !== saved.length) saveJson(STORAGE_KEYS.activities, filtered);
+      return filtered;
+    }
     saveJson(STORAGE_KEYS.activities, INITIAL_ACTIVITIES);
     return structuredClone(INITIAL_ACTIVITIES);
   }
@@ -237,7 +248,7 @@
 
     const messages = [
       "Initializing ASCO workspace…",
-      "Loading 26 official ASCO Noida faculty profiles…",
+      `Loading ${FACULTY_DIRECTORY.length} official ASCO Noida faculty profiles…`,
       "Syncing 12 academic reporting tabs…",
       "Ready — opening ASCO Portal.",
     ];
@@ -277,19 +288,6 @@
   /* =========================================================
      BENTO LOGIN VIEW
      ========================================================= */
-  function hydrateQuickFillPhotos() {
-    const fMember = getFacultyById("ASCO-02");
-    const aMember = getFacultyById("ASCO-01");
-    const fNode = el("quickFacultyAvatar");
-    const aNode = el("quickAdminAvatar");
-    if (fMember && fNode) {
-      fNode.outerHTML = renderAvatarHtml(fMember.name, fMember.color, fMember.photoUrl, "sm");
-    }
-    if (aMember && aNode) {
-      aNode.outerHTML = renderAvatarHtml(aMember.name, aMember.color, aMember.photoUrl, "sm");
-    }
-    hydratePhotoFallbacks(el("loginView"));
-  }
 
   function hydrateLoginBento() {
     el("loginFacultyCount").textContent = String(FACULTY_DIRECTORY.length);
@@ -339,8 +337,6 @@
     el("roleAdminBtn").setAttribute("aria-selected", String(!isFaculty));
     el("emailInput").value = isFaculty ? "psachdeva@amity.edu" : "director.asco@amity.edu";
     el("loginBtnLabel").textContent = isFaculty ? "Sign In as Faculty" : "Sign In as Admin";
-    el("quickFacultyBtn").classList.toggle("selected", isFaculty);
-    el("quickAdminBtn").classList.toggle("selected", !isFaculty);
     el("loginError").hidden = true;
   }
 
@@ -1019,7 +1015,7 @@
 
       ${renderCategoryTabsPanel(submitted, state.adminCategory, "data-acat", {
         heading: "School-Wide 12 Reporting Tabs",
-        subtitle: "Live tile counts across all 26 official faculty members.",
+        subtitle: `Live tile counts across all ${FACULTY_DIRECTORY.length} official faculty members.`,
       })}
 
       <section class="apple-tile section-card">
@@ -1598,8 +1594,6 @@
 
   el("roleFacultyBtn").addEventListener("click", () => selectLoginRole("faculty"));
   el("roleAdminBtn").addEventListener("click", () => selectLoginRole("admin"));
-  el("quickFacultyBtn").addEventListener("click", () => fillDemo("faculty", "ASCO-02"));
-  el("quickAdminBtn").addEventListener("click", () => fillDemo("admin", "ASCO-01"));
   el("loginForm").addEventListener("submit", handleLoginSubmit);
   el("togglePasswordBtn").addEventListener("click", () => {
     const inp = el("passwordInput");
@@ -1607,7 +1601,6 @@
     inp.type = isPw ? "text" : "password";
     el("eyeIcon").textContent = isPw ? "visibility_off" : "visibility";
   });
-  el("openLoginDirectoryBtn").addEventListener("click", openLoginDirectoryModal);
   el("openMosaicDirectoryBtn").addEventListener("click", openLoginDirectoryModal);
 
   el("modalRoot").addEventListener("click", (e) => {
@@ -1762,7 +1755,6 @@
     }
   });
 
-  hydrateQuickFillPhotos();
   renderApp();
   runSplashLoader(2100);
 })();
