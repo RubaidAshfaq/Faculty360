@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ASCO Portal — Amity School of Communication</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- LOGIN VIEW -->
+  <div id="loginView" class="login-shell">
+    <header class="login-header">
+      <div class="brand-group">
+        <div class="brand-badge">
+          <span class="material-symbols-outlined" aria-hidden="true">school</span>
+        </div>
+        <div>
+          <p class="brand-title">Amity School of Communication</p>
+          <p class="brand-subtitle">Amity University, Noida · Academic Portal</p>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span class="pill pill-neutral font-mono">AY 2026–2027</span>
+        <button id="loginThemeToggle" class="icon-btn" type="button" aria-label="Toggle color theme">
+          <span class="material-symbols-outlined" aria-hidden="true">dark_mode</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="login-main">
+      <section class="apple-tile login-card" aria-label="Portal sign in">
+        <div>
+          <span class="pill pill-primary">ASCO · Noida</span>
+          <h1>Faculty Activity Portal</h1>
+          <p class="lead">Sign in with your Amity credentials to log academic activities, upload evidence, or review monthly submissions.</p>
+        </div>
+
+        <div class="role-tabs" role="tablist" aria-label="Select portal role">
+          <button id="roleFacultyBtn" class="role-tab" type="button" role="tab" aria-selected="true">Faculty</button>
+          <button id="roleAdminBtn" class="role-tab" type="button" role="tab" aria-selected="false">Admin</button>
+        </div>
+
+        <form id="loginForm" style="display:flex;flex-direction:column;gap:14px;">
+          <label class="field">
+            <span class="field-label">University Email</span>
+            <div class="input-wrap">
+              <span class="material-symbols-outlined leading-icon" aria-hidden="true">mail</span>
+              <input id="emailInput" class="input with-leading" type="email" required value="psachdeva@amity.edu" placeholder="name@amity.edu" inputmode="email">
+            </div>
+          </label>
+
+          <label class="field">
+            <span class="field-label">Password</span>
+            <div class="input-wrap">
+              <span class="material-symbols-outlined leading-icon" aria-hidden="true">lock</span>
+              <input id="passwordInput" class="input with-leading with-trailing" type="password" required value="AmityASCO2026!" autocomplete="current-password">
+              <button id="togglePasswordBtn" class="icon-btn trailing-toggle" type="button" aria-label="Toggle password visibility">
+                <span id="eyeIcon" class="material-symbols-outlined" aria-hidden="true" style="font-size:18px;">visibility</span>
+              </button>
+            </div>
+          </label>
+
+          <div id="loginError" class="error-banner" hidden role="alert">
+            <span class="material-symbols-outlined" aria-hidden="true" style="font-size:18px;">error</span>
+            <span>Invalid credentials for the selected role. Use the quick-fill tiles below for testing.</span>
+          </div>
+
+          <button id="loginSubmitBtn" class="btn btn-primary" type="submit" style="width:100%;">
+            <span class="material-symbols-outlined" aria-hidden="true" style="font-size:18px;">login</span>
+            <span id="loginBtnLabel">Sign In as Faculty</span>
+          </button>
+        </form>
+
+        <div class="quick-fill-section">
+          <span class="field-label" style="color:var(--on-surface-variant);">ASCO Quick-Fill Accounts (40 Faculty Directory)</span>
+          <div class="quick-fill-grid">
+            <button id="quickFacultyBtn" class="quick-card selected" type="button">
+              <div class="quick-role" style="color:var(--primary);">
+                <span class="dot" style="background:#D92D6B;"></span>
+                <span>Faculty · Professor</span>
+              </div>
+              <p class="quick-name">Dr. Priya Sachdeva</p>
+              <p class="quick-email font-mono">psachdeva@amity.edu</p>
+            </button>
+            <button id="quickAdminBtn" class="quick-card admin" type="button">
+              <div class="quick-role" style="color:var(--secondary);">
+                <span class="dot" style="background:#0066CC;"></span>
+                <span>Admin · Director</span>
+              </div>
+              <p class="quick-name">Dr. Gagan Prakash</p>
+              <p class="quick-email font-mono">director.asco@amity.edu</p>
+            </button>
+          </div>
+          <button id="openLoginDirectoryBtn" class="btn btn-ghost" type="button" style="align-self:center;font-size:13px;">
+            <span class="material-symbols-outlined" aria-hidden="true" style="font-size:16px;">people</span>
+            Browse 40-faculty directory
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="login-footer">
+      <span>Amity School of Communication, Noida · Faculty Academic Activity Portal</span>
+      <span>Role-based access · Persistent local store · <a href="/asco-portal-debug.apk" download>Android APK</a></span>
+    </footer>
+  </div>
+
+  <!-- AUTHENTICATED WORKSPACE -->
+  <div id="workspaceView" class="app-shell" hidden>
+    <header class="topbar">
+      <div class="brand-group">
+        <div class="brand-badge sm">
+          <span class="material-symbols-outlined" aria-hidden="true" style="font-size:18px;">school</span>
+        </div>
+        <strong class="font-display" style="font-size:16px;">ASCO Portal</strong>
+        <span id="topRoleBadge" class="pill pill-primary font-mono">Faculty</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <a class="btn btn-outline" href="/asco-portal-debug.apk" download style="min-height:36px;padding:6px 12px;font-size:12px;">
+          <span class="material-symbols-outlined" aria-hidden="true" style="font-size:16px;">android</span>
+          <span>APK</span>
+        </a>
+        <button id="workspaceThemeToggle" class="icon-btn" type="button" aria-label="Toggle color theme">
+          <span class="material-symbols-outlined" aria-hidden="true">dark_mode</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="workspace-body">
+      <aside id="sidebarNav" class="sidebar" aria-label="Primary navigation"></aside>
+      <main id="mainContent" class="main-content"></main>
+    </div>
+
+    <nav id="bottomNav" class="bottom-nav" aria-label="Mobile navigation"></nav>
+  </div>
+
+  <!-- MODAL ROOT -->
+  <div id="modalRoot" class="modal-backdrop" hidden role="dialog" aria-modal="true">
+    <div id="modalPanel" class="apple-tile modal-panel"></div>
+  </div>
+
+  <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

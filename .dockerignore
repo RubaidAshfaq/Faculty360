@@ -1,0 +1,22 @@
+# Local build artifacts and IDE files
+.gradle/
+.kotlin/
+**/build/
+.build-outputs/
+.android-preview/
+.idea/
+*.iml
+.DS_Store
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Secrets & signing keys (never bake secrets into Docker images)
+.env
+*.jks
+debug.keystore
+
+# Version control
+.git/
+.gitignore
